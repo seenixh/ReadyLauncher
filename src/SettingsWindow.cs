@@ -16,7 +16,7 @@ namespace ReadyLauncher
         Key key;
 
         // The tabs, in order.
-        public const int GeneralTab = 0, AppearanceTab = 1, LampStripTab = 2, QuickLaunchTab = 3, NotesTab = 4, AppsTab = 5, HardwareTab = 6;
+        public const int GeneralTab = 0, AppearanceTab = 1, LampStripTab = 2, QuickLaunchTab = 3, NotesTab = 4, AppsTab = 5, HardwareTab = 6, UpdatesTab = 7;
 
         public void ShowTab(int index)
         {
@@ -111,14 +111,12 @@ namespace ReadyLauncher
         // Sizes and apps
         ComboBox volumeSize, stripIconSize, autoAddWhere;
         CheckBox autoAdd;
-        // This window's look, automatic backups, and updates
+        // This window's look, and automatic backups
         readonly System.Collections.Generic.List<Button> themeSwatches = new System.Collections.Generic.List<Button>();
         TextBlock themeName, autoBackupStatus;
         CheckBox autoBackup;
         TextBox autoBackupDays, autoBackupFolder;
         SettingsThemeMode theme;
-        Button checkUpdates;
-        TextBlock updateStatus;
         bool closed;
 
         public SettingsWindow(LauncherApp app)
@@ -129,7 +127,7 @@ namespace ReadyLauncher
             key = s.HotkeyKey;
 
             Title = Program.AppName + " settings";
-            Width = 660;
+            Width = 730;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
             Topmost = true;
@@ -160,6 +158,7 @@ namespace ReadyLauncher
             tabs.Items.Add(new TabItem { Header = "Notes", Content = Scrolling(BuildNotes(s)) });
             tabs.Items.Add(new TabItem { Header = "Apps", Content = Scrolling(BuildApps(s)) });
             tabs.Items.Add(new TabItem { Header = "Hardware monitoring", Content = Scrolling(BuildHardware(s)) });
+            tabs.Items.Add(new TabItem { Header = "Updates", Content = Scrolling(BuildUpdates(s)) });
             RestoreIfThemeGone(s);
             colorsKey = LampColorsKey();   // (so OK keeps saved or random colors from the strip's menu, unless colors are changed here)
 
@@ -410,7 +409,6 @@ namespace ReadyLauncher
             });
             BuildAutoBackup(s, backup);
             AddSection(g, "Backup", backup);
-            AddSection(g, "Updates", BuildUpdates());
             return g;
         }
 
@@ -534,107 +532,6 @@ namespace ReadyLauncher
             var t = new TextBlock { Text = label, Margin = new Thickness(0, 17, 16, 0) };
             Grid.SetRow(t, row);
             g.Children.Add(t);
-        }
-
-        // ---------- updates ----------
-
-        FrameworkElement BuildUpdates()
-        {
-            var stack = new StackPanel();
-            var line = new StackPanel { Orientation = Orientation.Horizontal };
-            line.Children.Add(new TextBlock { Text = "Version " + Updates.CurrentText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
-            checkUpdates = new Button { Content = "Check for updates", Padding = new Thickness(12, 2, 12, 2), ToolTip = "See if GitHub has a newer version" };
-            checkUpdates.Click += delegate { CheckForUpdates(); };
-            line.Children.Add(checkUpdates);
-            stack.Children.Add(line);
-            // A portable copy says where it keeps everything (or why it can't).
-            string where = LauncherData.PortableFolder != null ? "Portable copy: your icons, notes and settings are kept in " + LauncherData.PortableFolder + "."
-                : LauncherData.PortableBlocked ? "This copy has " + LauncherData.PortableMarker + " beside it, but it can't write to its folder, so your icons, notes and settings are kept in "
-                    + LauncherData.DataFolder + "." : null;
-            if (where != null) stack.Children.Add(new TextBlock { Text = where, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0), Opacity = 0.8 });
-            updateStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0), Visibility = Visibility.Collapsed };
-            stack.Children.Add(updateStatus);
-            var project = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-            project.Inlines.Add(new System.Windows.Documents.Run("Project page on GitHub:  "));
-            project.Inlines.Add(Link(Updates.ProjectUrl));
-            stack.Children.Add(project);
-            return stack;
-        }
-
-        void ShowUpdateStatus(string text)
-        {
-            updateStatus.Text = text;
-            updateStatus.Visibility = Visibility.Visible;
-        }
-
-        void CheckForUpdates()
-        {
-            checkUpdates.IsEnabled = false;
-            ShowUpdateStatus("Checking GitHub for a newer version...");
-            System.Threading.Tasks.Task.Factory.StartNew(() => Updates.Latest()).ContinueWith(t =>
-            {
-                if (closed) return;
-                checkUpdates.IsEnabled = true;
-                if (t.IsFaulted)
-                {
-                    ShowUpdateStatus("Couldn't check for updates. " + t.Exception.GetBaseException().Message);
-                    return;
-                }
-                var u = t.Result;
-                if (u.Version <= Updates.Current)
-                {
-                    ShowUpdateStatus("You have the latest version (" + Updates.CurrentText + ").");
-                    return;
-                }
-                ShowUpdateStatus("Version " + u.VersionText + " is available. You have " + Updates.CurrentText + ".");
-                OfferUpdate(u);
-            }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
-        }
-
-        void OfferUpdate(UpdateInfo u)
-        {
-            string notes = (u.Notes ?? "").Trim();
-            if (notes.Length > 600) notes = notes.Substring(0, 600).TrimEnd() + "...";
-            string intro = Program.AppName + " " + u.VersionText + " is available. You have " + Updates.CurrentText + "."
-                         + (notes.Length > 0 ? "\n\nWhat's new:\n" + notes : "");
-            if (u.ExeUrl == null)
-            {
-                // Nothing to download directly: send them to the release page.
-                if (MessageBox.Show(this, intro + "\n\nOpen its download page?", Program.AppName, MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
-                    OpenWebPage(u.PageUrl);
-                return;
-            }
-            if (MessageBox.Show(this, intro + "\n\nDownload and install it now? The launcher restarts by itself, and your icons, notes and settings are kept.",
-                    Program.AppName, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-
-            checkUpdates.IsEnabled = false;
-            string downloading = "Downloading version " + u.VersionText + "...";
-            ShowUpdateStatus(downloading);
-            System.Threading.Tasks.Task.Factory.StartNew(() => Updates.Download(u, pct =>
-                Dispatcher.BeginInvoke(new Action(() => { if (!closed && checkUpdates.IsEnabled == false) ShowUpdateStatus(downloading + " " + pct + "%"); }))))
-            .ContinueWith(t =>
-            {
-                if (closed) return;
-                if (t.IsFaulted)
-                {
-                    checkUpdates.IsEnabled = true;
-                    ShowUpdateStatus("The update couldn't be downloaded. " + t.Exception.GetBaseException().Message);
-                    return;
-                }
-                ShowUpdateStatus("Installing version " + u.VersionText + "...");
-                string problem = app.InstallUpdate(t.Result);   // closes this window and restarts the launcher
-                if (problem != null && !closed)
-                {
-                    checkUpdates.IsEnabled = true;
-                    ShowUpdateStatus(problem);
-                }
-            }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
-        }
-
-        static void OpenWebPage(string url)
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
-            catch (Exception) { }
         }
 
         UIElement BuildAppearance(AppSettings s)
@@ -2048,6 +1945,8 @@ namespace ReadyLauncher
             s.AutoAddNewApps = autoOn;
             s.AutoAddToFolder = autoAddWhere.SelectedIndex == 0;
             s.SettingsTheme = theme;
+            s.CheckForUpdates = autoCheckUpdates.IsChecked == true;
+            s.InstallUpdatesAutomatically = autoInstallUpdates.IsChecked == true;
             s.AutoBackup = autoBackup.IsChecked == true;
             if (backupDaysOk) s.AutoBackupDays = backupDays;
             if (BackupFolderProblem(backupFolder) == null)

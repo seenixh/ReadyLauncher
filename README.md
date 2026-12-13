@@ -16,9 +16,9 @@ Get it from the [latest release](https://github.com/seenixh/ReadyLauncher/releas
   are kept in the `Data` folder next to it (and automatic backups in `Backups`), so the whole folder can move to
   another PC. Delete `portable.txt` to keep them in `%APPDATA%\ReadyLauncher` instead.
 
-The release also has `ReadyLauncher.exe` on its own: that's what **Settings → Check for updates** downloads
-(it swaps the new version in wherever yours is, installed or portable). You can run it on its own too; it then
-keeps its setup in `%APPDATA%\ReadyLauncher`, like the installed version.
+The release also has `ReadyLauncher.exe` on its own: that's what a portable copy (and version 2.5.9 or older) downloads to
+update itself, by swapping the new version in (see [Updates](#updates)). You can run it on its own too; it then keeps its
+setup in `%APPDATA%\ReadyLauncher`, like the installed version.
 
 Windows may say it protected your PC, because the app isn't signed by a publisher. Click **More info**, then
 **Run anyway**. Ready Launcher runs one copy at a time, so close one copy before starting another.
@@ -62,8 +62,9 @@ quick launch strip's icons.
 Run `release.ps1` (it needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)). It builds the app and writes the
 three files for a GitHub release to `dist\<version>\`: `ReadyLauncher-<version>-Setup.exe` (from
 `installer\ReadyLauncher.iss`), `ReadyLauncher-<version>-Portable.zip` (the exe with `installer\portable.txt`) and
-`ReadyLauncher.exe`. Attach all three to a release tagged `v<version>`. Keep `ReadyLauncher.exe` among them, with
-that name: **Check for updates** in every version so far downloads the release's `.exe` called that.
+`ReadyLauncher.exe`. Attach all three to a release tagged `v<version>`, with those names: an installed copy (2.6 or
+later) updates with `ReadyLauncher-<version>-Setup.exe`, and a portable copy (and every version up to 2.5.9) with
+`ReadyLauncher.exe`.
 
 ## Using it
 
@@ -113,7 +114,7 @@ round button at the start of the strip.
 **Settings** (gear icon or tray menu) stays in front of the launcher while it's open, and closes when
 the launcher closes (changes you haven't applied are dropped, as with Cancel). Rest the mouse on any
 setting's title, option or button for a short description of what it does (each sensor in the list says
-what it measures). It has seven tabs:
+what it measures). It has eight tabs:
 
 - **General**: open shortcut, launcher size (small, medium, large or a custom width x height in
   pixels), open/close animation (fade, slide up, slide down, zoom, pop, blur, TV static, flip, digital rain, beam, glass, Randomize for a different one each time it opens, or none), its speed (25% to 300%) and which windows beside the launcher animate with it (all of them, or any of: notes, sensor bar, detached strip, outside volume control), volume
@@ -128,11 +129,8 @@ what it measures). It has seven tabs:
   start with Windows (and a sign-out or restart that's canceled leaves the launcher open), the **Settings theme** (a square button in each theme's color: follow system,
   light, light grey, grey, dark grey, dark or Christmas; you see each one right away; the text / line, keyboard
   shortcut, add-all-apps and warning levels windows and every right-click menu use it too, and checkboxes are a shade darker than their
-  panel rather than white; the notes' checklist boxes take the notes' own colors), **Backup**: *Export* / *Import*
-  and automatic backups (see below), and **Updates**: the version you
-  have, *Check for updates*, and a link to the project on GitHub. When GitHub has a newer release,
-  the launcher offers to download it, swaps it in and restarts by itself; your icons, notes and
-  settings are kept.
+  panel rather than white; the notes' checklist boxes take the notes' own colors), and **Backup**: *Export* / *Import*
+  and automatic backups (see below).
 - **Appearance**: icon size (tiny, extra small, small, medium, large), names under icons, icon layout, scrolling on/off
   (the scroll bar takes a shade of the background color, and shows once the icons themselves reach the bottom
   edge, with room below for their names and a spare row to drop more; it sits at the launcher's right edge, outside a volume control
@@ -245,6 +243,9 @@ what it measures). It has seven tabs:
   Wi-Fi) download / upload speed, data used, connection speed, Wi-Fi signal and network name; ping
   time, online / offline, local IP address; per disk read / write speed and active time, free space
   per drive; battery or UPS charge and time left; uptime; PC name and user account name.
+- **Updates**: the version you have and *Check for updates*; a newer release, when there is one, with what's new,
+  *Download and install*, *Release page* and *Skip this version*; *Check for updates automatically* and *Install
+  updates by themselves*; and links to this repository, its releases and its issues (see [Updates](#updates)).
 
 ### More sensors (temperatures, fans, voltages)
 
@@ -300,6 +301,28 @@ that came due while the PC was off is saved shortly after the launcher starts. *
 right away. If the folder can't be reached (for example a USB drive that isn't plugged in), the tray
 icon says so.
 
+### Updates
+
+**Settings → Updates** shows the version, checks GitHub for a newer release and installs it. An installed copy downloads
+the release's installer, checks its size, its SHA-256 against GitHub's and that it really is a newer Ready Launcher, then
+runs it: *Download and install* shows the installer's progress, and the launcher opens again when it's done (your icons,
+notes and settings are kept). Windows' list of apps then shows the new version too. A portable copy downloads
+`ReadyLauncher.exe` instead, checks it the same way, swaps it in for the running copy and restarts. Neither needs an
+administrator.
+
+With **Check for updates automatically** on, it looks once a day. With **Install updates by themselves** on (the default),
+a new version is downloaded and checked in the background and put in with nothing shown: when the launcher is closed (it
+carries on in the notification area) and the PC has been left alone for a few minutes, after which it's back in the
+notification area, out of sight, as it was; or when you choose **Exit** from its tray icon (it isn't started again; the next
+start is the new version). If an update doesn't go in, a message from the tray icon says so once, the launcher carries on
+as it was, and it tries again by itself a day later; the installer's log is in `%TEMP%\ReadyLauncher-update`, and what the
+updates did is noted in `updates.log` beside `launcher.xml`. Switch it off and a message from the tray icon says when
+there's something new instead, with nothing downloaded until you choose to. A version you skipped is never installed. A
+check is one request to GitHub's releases API and sends nothing about you or your PC.
+
+The installer closes a running Ready Launcher before it puts the new version in (`ReadyLauncher.exe --exit` asks a running
+copy to save everything and close); a copy older than 2.6 doesn't know that, so the installer asks you to exit it first.
+
 ## Source layout
 
 - `release.ps1`: the release files; `installer/ReadyLauncher.iss`: the installer (Inno Setup); `installer/portable.txt`:
@@ -327,5 +350,5 @@ icon says so.
 - `src/ShellHelper.cs`: launching, drag data, most-used / recently-installed lists
 - `src/VolumeControl.cs`: system volume (Core Audio) and the slider / button panel
 - `src/SettingsWindow.cs` (`src/SettingsWindow.Help.cs`: the description for every setting), `src/InputDialog.cs`, `src/Models.cs`, `src/Native.cs`
-- `src/SettingsTheme.cs`: the Settings window's seven themes; `src/Themes.cs`: the launcher themes (Theme in Appearance) and the Christmas Lights picture they draw; `src/Updates.cs`: checking GitHub for a
-  newer version and installing it
+- `src/SettingsTheme.cs`: the Settings window's seven themes; `src/Themes.cs`: the launcher themes (Theme in Appearance) and the Christmas Lights picture they draw; `src/Updates.cs`,
+  `src/SettingsWindow.Updates.cs`: checking GitHub for a newer version and installing it, and the Updates tab

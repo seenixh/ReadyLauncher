@@ -610,6 +610,16 @@ namespace ReadyLauncher
         public string AutoBackupFolder = "";      // empty = DefaultBackupFolder
         public DateTime LastAutoBackup;           // local time of the last automatic backup (MinValue = none yet)
 
+        // Updates from GitHub
+        public bool CheckForUpdates = true;               // about once a day, in the background
+        public bool InstallUpdatesAutomatically = true;   // downloaded and put in at a quiet moment, or on Exit
+        public DateTime LastUpdateCheck;                  // MinValue = never
+        public string SkipVersion = "";                   // a version chosen not to be reminded about
+        public string UpdateInstalling = "";              // the version an installer was started for (checked at the next start)
+        public int UpdateInstallerPid;                    // that installer's process ID
+        public string UpdateFailed = "";                  // a version that didn't go in...
+        public DateTime UpdateFailedAt;                   // ...and when (it isn't tried by itself again for a day)
+
         /// <summary>
         /// Documents\Ready Launcher backups (or the folder from before the rename, while it's the only one); a portable
         /// copy's Backups folder beside it, so it all stays together.

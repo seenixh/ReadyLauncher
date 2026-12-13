@@ -1,7 +1,8 @@
 # Makes the files for a GitHub release in dist\<version>\ (needs Inno Setup 6 for the installer):
 #   ReadyLauncher-<version>-Setup.exe     the installer (for this Windows account only, no administrator needed)
 #   ReadyLauncher-<version>-Portable.zip  ReadyLauncher.exe with portable.txt: unzip anywhere and run it
-#   ReadyLauncher.exe                     the program on its own: what Settings > Check for updates downloads
+#   ReadyLauncher.exe                     the program on its own: what a portable copy (and 2.5.9 or older) updates with;
+#                                         an installed copy (2.6 or later) updates with the installer
 # -SkipBuild uses bin\ReadyLauncher.exe as it is; -TestInstaller also makes a test installer (another name, ID and
 # startup key) for trying the installer out without touching a real install.
 param([switch]$SkipBuild, [switch]$TestInstaller)

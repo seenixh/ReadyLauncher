@@ -25,6 +25,20 @@ namespace ReadyLauncher
 
     internal static class Native
     {
+        [StructLayout(LayoutKind.Sequential)]
+        struct LastInputInfo { public int cbSize; public uint dwTime; }
+
+        [DllImport("user32.dll")]
+        static extern bool GetLastInputInfo(ref LastInputInfo info);
+
+        /// <summary>How long it's been since the last key press or mouse move anywhere in Windows.</summary>
+        public static TimeSpan IdleTime()
+        {
+            var info = new LastInputInfo { cbSize = Marshal.SizeOf(typeof(LastInputInfo)) };
+            if (!GetLastInputInfo(ref info)) return TimeSpan.Zero;
+            return TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - info.dwTime));
+        }
+
         public const int WM_HOTKEY = 0x0312;
         public const uint MOD_NOREPEAT = 0x4000;
         public const int ASFW_ANY = -1;

@@ -20,13 +20,14 @@ namespace ReadyLauncher
         static readonly Dictionary<string, string> Help = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             // The tabs
-            { "General", "Opening the launcher, its size and animation, the volume control, how Settings looks, backups and updates." },
+            { "General", "Opening the launcher, its size and animation, the volume control, how Settings looks, and backups." },
             { "Appearance", "How the launcher looks: themes, icon size, names, layout, scrolling, background color and picture, and the colors of its parts. The lamp strip has a tab of its own." },
             { "Lamp strip", "A strip of blinking computer lamps: where it goes, its colors, height and activity, the WOPR monitor and its Magic 8 Ball, text spelled out in lamps, random numbers and reminders. Right-click the strip for a menu with all of them." },
             { "Quick launch strip", "The row of your most-used or newest apps along one edge of the launcher." },
             { "Notes", "The notes window beside the launcher: where it sits, how big it is, its text size and color." },
             { "Apps", "Add all your installed apps at once, and add new apps automatically when they're installed." },
             { "Hardware monitoring", "Live readings (processor, memory, network, temperatures...) in a bar above the launcher." },
+            { "Updates", "The version you have and a check for a newer one on GitHub; a newer one, with what's new and a button to put it in; whether updates are looked for and put in by themselves; and the project's pages." },
 
             // General
             { "Open launcher with", "The key combination that opens or hides the launcher from anywhere in Windows: one press hides it while it's showing, whatever you're using. Click the box, then press the keys." },
@@ -56,7 +57,17 @@ namespace ReadyLauncher
             { "Backup", "Save everything (icons, notes, settings and pictures) to a file, load it back, or have backups saved automatically." },
             { "Back up automatically every", "Save a backup by itself every so many days (1 to 365) into the folder below. Older backups are kept." },
             { "Backup|Browse...", "Choose the folder for automatic backups. It must be on a drive of this PC." },
-            { "Updates", "The version you have, a check for a newer one on GitHub, and a link to the project's page." },
+
+            // Updates
+            { "Updates|Version", "The version of " + Program.AppName + " you have." },
+            { "Check for updates", "Ask GitHub now whether there's a newer version." },
+            { "Download and install", "Download the new version from GitHub, check it and put it in. The launcher closes and the new version starts; your icons, notes and settings stay as they are." },
+            { "Release page", "Open the new version's page on GitHub: what changed, and its files." },
+            { "Skip this version", "No more reminders about this version, and it isn't installed by itself. It stays here, so you can still install it." },
+            { "Automatic updates", "Whether " + Program.AppName + " looks for a new version by itself, and puts it in by itself." },
+            { "Check for updates automatically", "About once a day, ask GitHub in the background whether there's a newer version." },
+            { "Install updates by themselves", "Put a new version in with nothing shown, when the launcher is closed and the PC has been left alone for a few minutes, or when you exit " + Program.AppName + ". Off: a message from the notification area says when there's a new version." },
+            { "Source code", Program.AppName + "'s pages on GitHub: its source code, all its releases, and where to report a problem or suggest an idea." },
 
             // Appearance
             { "Appearance|Icon size", "How big the icons on the launcher are." },

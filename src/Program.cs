@@ -10,8 +10,8 @@ using WF = System.Windows.Forms;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 [assembly: System.Reflection.AssemblyTitle("Ready Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Ready Launcher")]
-[assembly: System.Reflection.AssemblyVersion("2.5.9.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.5.9.0")]
+[assembly: System.Reflection.AssemblyVersion("2.6.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.6.0.0")]
 
 namespace ReadyLauncher
 {
@@ -25,6 +25,8 @@ namespace ReadyLauncher
         internal static readonly string Suffix = TestSuffix();
         internal static readonly string MutexName = @"Local\ReadyLauncher.SingleInstance" + Suffix;
         public static readonly string ShowEventName = @"Local\ReadyLauncher.Show" + Suffix;
+        // "--exit" (the installer and uninstaller): the running copy closes, saving everything first.
+        public static readonly string ExitEventName = @"Local\ReadyLauncher.Exit" + Suffix;
         // The same app under its name before 1.55 (WinLauncher).
         const string OldMutexName = @"Local\WinLauncher.SingleInstance";
         public static bool TestMode { get { return Suffix.Length > 0; } }
@@ -40,6 +42,7 @@ namespace ReadyLauncher
         static void Main(string[] args)
         {
             bool updated = args.Any(a => a.Equals("--updated", StringComparison.OrdinalIgnoreCase));
+            bool exit = args.Any(a => a.Equals("--exit", StringComparison.OrdinalIgnoreCase));
             bool created;
             Mutex first;
             // Started by an update: the old copy may still be closing, so wait for it (up to 15 seconds).
@@ -52,6 +55,14 @@ namespace ReadyLauncher
             }
             using (var mutex = first)
             {
+                if (exit)
+                {
+                    // Close the running copy (if there is one); never start one.
+                    if (!created)
+                        try { using (var ev = EventWaitHandle.OpenExisting(ExitEventName)) ev.Set(); }
+                        catch (Exception) { }
+                    return;
+                }
                 if (created && !TestMode && OldCopyRunning())
                 {
                     // Two copies would fight over the hotkey and the startup entry.
@@ -69,7 +80,8 @@ namespace ReadyLauncher
                     return;
                 }
                 bool background = args.Any(a => a.Equals("--background", StringComparison.OrdinalIgnoreCase));
-                new LauncherApp(background, updated).Run();
+                bool silently = args.Any(a => a.Equals("--silent", StringComparison.OrdinalIgnoreCase));   // updated by itself
+                new LauncherApp(background, updated, silently).Run();
                 GC.KeepAlive(mutex);
             }
         }
@@ -116,16 +128,18 @@ namespace ReadyLauncher
         public LauncherData Data;
         public LauncherWindow Launcher;
         public bool ModalOpen;
-        readonly bool startHidden, justUpdated;
+        readonly bool startHidden, justUpdated, updatedSilently;
         WF.NotifyIcon tray;
+        Action balloonClick;
         HwndSource hotkeyWindow;
-        EventWaitHandle showEvent;
+        EventWaitHandle showEvent, exitEvent;
         SettingsWindow settings;
 
-        public LauncherApp(bool startHidden, bool justUpdated)
+        public LauncherApp(bool startHidden, bool justUpdated, bool updatedSilently)
         {
             this.startHidden = startHidden;
             this.justUpdated = justUpdated;
+            this.updatedSilently = updatedSilently;
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
         }
 
@@ -171,7 +185,11 @@ namespace ReadyLauncher
             if (!startHidden) Launcher.ShowLauncher();
             CleanUpAfterUpdate();
             StartAutoBackups();
-            if (justUpdated) Notify("Updated to version " + Updates.CurrentText + ".");
+            bool notInstalled = InstallerFailed(justUpdated, !justUpdated || updatedSilently);
+            StartUpdateChecks(notInstalled);
+            if (notInstalled && justUpdated) { if (!updatedSilently) OpenSettings(SettingsWindow.UpdatesTab); }   // after a click: Settings says why
+            else if (justUpdated && updatedSilently) Updates.Log("updated to version " + Updates.CurrentText + " automatically");
+            else if (justUpdated) Notify("Updated to version " + Updates.CurrentText + ".", () => OpenSettings(SettingsWindow.UpdatesTab));
             if (Program.TestMode && Environment.GetEnvironmentVariable("READYLAUNCHER_OPEN_SETTINGS") == "1") OpenSettings();
             if (Program.TestMode)
             {
@@ -203,6 +221,16 @@ namespace ReadyLauncher
                         else if (action.StartsWith("settingsshot:")) SettingsPicture(action.Substring(13));
                         else if (action.StartsWith("export:")) ExportTo(action.Substring(7));
                         else if (action.StartsWith("import:")) ImportBackup(Backup.Read(action.Substring(7)));
+                        else if (action.StartsWith("exitbyuser:"))
+                        {
+                            // Exit from the tray menu, so many seconds from now (an update that's waiting goes in as it closes).
+                            var t = new System.Windows.Threading.DispatcherTimer
+                            {
+                                Interval = TimeSpan.FromSeconds(double.Parse(action.Substring(11), System.Globalization.CultureInfo.InvariantCulture))
+                            };
+                            t.Tick += delegate { t.Stop(); ExitByUser(); };
+                            t.Start();
+                        }
                         else Launcher.RunTestAction(action);
                     }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 }
@@ -214,6 +242,13 @@ namespace ReadyLauncher
         /// <summary>A short message from the tray icon.</summary>
         public void Notify(string text)
         {
+            Notify(text, null);
+        }
+
+        /// <summary>A short message from the tray icon; a click on it runs <paramref name="onClick"/>.</summary>
+        public void Notify(string text, Action onClick)
+        {
+            balloonClick = onClick;
             try { tray.ShowBalloonTip(6000, Program.AppName, text, WF.ToolTipIcon.Info); } catch (Exception) { }
         }
 
@@ -287,11 +322,17 @@ namespace ReadyLauncher
         void ListenForShowRequests()
         {
             showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowEventName);
+            exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ExitEventName);
             var t = new Thread(() =>
             {
                 while (true)
                 {
-                    showEvent.WaitOne();
+                    // Shown by a second start; closed by "--exit" (the installer, before it puts in a new version).
+                    if (WaitHandle.WaitAny(new WaitHandle[] { showEvent, exitEvent }) == 1)
+                    {
+                        Dispatcher.BeginInvoke(new Action(ExitApp));
+                        return;
+                    }
                     Dispatcher.BeginInvoke(new Action(() => Launcher.ShowLauncher()));
                 }
             });
@@ -308,8 +349,15 @@ namespace ReadyLauncher
             menu.Items.Add("Open launcher", null, delegate { Launcher.ShowLauncher(); });
             menu.Items.Add("Settings...", null, delegate { OpenSettings(); });
             menu.Items.Add(new WF.ToolStripSeparator());
-            menu.Items.Add("Exit", null, delegate { ExitApp(); });
+            menu.Items.Add("Exit", null, delegate { ExitByUser(); });
             tray.ContextMenuStrip = menu;
+            tray.BalloonTipClicked += delegate
+            {
+                var a = balloonClick;
+                balloonClick = null;
+                if (a != null) a();
+            };
+            tray.BalloonTipClosed += delegate { balloonClick = null; };
             tray.MouseClick += (s, e) => { if (e.Button == WF.MouseButtons.Left) Launcher.Toggle(); };
         }
 
@@ -533,6 +581,8 @@ namespace ReadyLauncher
             if (!Program.TestMode) RegisterHotkey(true);   // a test copy never takes the real shortcut
             SetStartup(startWithWindows);
             if (resize) Launcher.ApplyWindowSize();
+            if (waitingFile != null && quietTimer != null && Data.Settings.InstallUpdatesAutomatically && Data.Settings.CheckForUpdates)
+                quietTimer.Start();   // installing by itself is back on: the update that's waiting goes in at the next quiet moment
             Save();
             Launcher.ApplySettings();
             RaiseSettings();
@@ -540,36 +590,309 @@ namespace ReadyLauncher
 
         // ---------- updates ----------
 
-        /// <summary>Swap in a downloaded update and restart into it. Returns null when restarting, or what went wrong.</summary>
-        public string InstallUpdate(string downloaded)
+        System.Windows.Threading.DispatcherTimer updateTimer, quietTimer;
+        bool exiting;
+        string waitingFile;             // downloaded and checked, waiting for a quiet moment
+        Version waitingVersion;
+        bool downloadingQuietly;
+
+        /// <summary>The newer release found by the last check (null: none, or not checked yet).</summary>
+        public UpdateInfo AvailableUpdate { get; private set; }
+
+        /// <summary>A newer release was found, or one finished downloading (Settings shows it).</summary>
+        public event Action UpdateFound;
+
+        /// <summary>True while an update is downloaded and waiting to go in at a quiet moment.</summary>
+        public bool UpdateWaiting { get { return waitingFile != null; } }
+
+        /// <summary>The downloaded update waiting for a quiet moment, if it's this release (null otherwise).</summary>
+        public string WaitingFileFor(UpdateInfo u)
         {
-            string problem = Updates.Install(downloaded);
-            if (problem != null) return problem;
-            try
-            {
-                string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "--updated")
-                {
-                    UseShellExecute = false, WorkingDirectory = System.IO.Path.GetDirectoryName(exe)
-                });
-            }
-            catch (Exception ex)
-            {
-                Updates.Restore();
-                return "The new version couldn't be started (" + ex.Message + "), so nothing was changed.";
-            }
-            ExitApp();
-            return null;
+            return waitingFile != null && waitingVersion == u.Version && System.IO.File.Exists(waitingFile) ? waitingFile : null;
         }
 
-        /// <summary>Remove the copy an update replaced; it may take a moment to finish closing.</summary>
+        void RaiseUpdateFound()
+        {
+            var h = UpdateFound;
+            if (h != null) h();
+        }
+
+        /// <summary>Remove the copy an update replaced (it may take a moment to finish closing), and old downloads.</summary>
         void CleanUpAfterUpdate()
         {
+            System.Threading.Tasks.Task.Run(() => Updates.CleanUpDownloads());
             if (Updates.CleanUp()) return;
             int tries = 0;
             var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             t.Tick += delegate { if (Updates.CleanUp() || ++tries >= 30) t.Stop(); };
             t.Start();
+        }
+
+        /// <summary>
+        /// Did the installer an update started put the new version in? Started by it (<paramref name="restarted"/>), it
+        /// has; otherwise it's asked only once it's done. Returns true when it didn't go in (it's noted, so it isn't tried
+        /// by itself again for a day; with <paramref name="tell"/>, a message from the tray says so, once).
+        /// </summary>
+        bool InstallerFailed(bool restarted, bool tell)
+        {
+            var s = Data.Settings;
+            var failed = Updates.Parse(s.UpdateFailed);
+            if (failed != null && failed <= Updates.Current)
+            {
+                s.UpdateFailed = "";          // it went in since
+                s.UpdateFailedAt = DateTime.MinValue;
+                Save();
+            }
+            var wanted = Updates.Parse(s.UpdateInstalling);
+            if (wanted == null) return false;
+            if (!restarted && Updates.InstallerRunning(s.UpdateInstallerPid)) return false;   // still at work: asked next time
+            s.UpdateInstalling = "";
+            s.UpdateInstallerPid = 0;
+            string text = Updates.Text(wanted);
+            if (Updates.Current >= wanted)
+            {
+                Save();
+                Updates.Log("update " + text + " installed");
+                return false;
+            }
+            bool toldBefore = s.UpdateFailed == text;
+            s.UpdateFailed = text;
+            s.UpdateFailedAt = DateTime.Now;
+            Save();
+            Updates.Log("update " + text + " didn't go in; the installer's log is in " + Updates.Folder);
+            if (tell && !toldBefore)
+                Notify(Program.AppName + " " + text + " couldn't be installed, so you still have " + Updates.CurrentText
+                       + ". It tries again tomorrow. Click to install it now.", () => OpenSettings(SettingsWindow.UpdatesTab));
+            return true;
+        }
+
+        /// <summary>True for the version that didn't go in by itself less than a day ago (it isn't tried by itself again yet).</summary>
+        public bool RecentlyFailed(UpdateInfo u)
+        {
+            var s = Data.Settings;
+            return u.VersionText == s.UpdateFailed && DateTime.Now - s.UpdateFailedAt < TimeSpan.FromHours(20);
+        }
+
+        /// <summary>
+        /// Test copies check by themselves only when they're pointed at a test release (READYLAUNCHER_UPDATE_URL), so one
+        /// started from the build folder is never updated from GitHub.
+        /// </summary>
+        static bool ChecksByItself
+        {
+            get { return !Program.TestMode || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("READYLAUNCHER_UPDATE_URL")); }
+        }
+
+        /// <summary>
+        /// Check GitHub about once a day (if allowed), quietly. A new version is put in with nothing shown (if allowed),
+        /// otherwise a message from the tray says so. <paramref name="soon"/>: the first check doesn't wait for a day to
+        /// pass (so Settings has the version that didn't go in).
+        /// </summary>
+        void StartUpdateChecks(bool soon)
+        {
+            updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(Updates.Quick ? 3 : 30) };
+            updateTimer.Tick += async delegate
+            {
+                updateTimer.Interval = TimeSpan.FromHours(3);
+                var s = Data.Settings;
+                if (!s.CheckForUpdates || !ChecksByItself || exiting) return;
+                bool now = soon;
+                soon = false;
+                if (!now && !Updates.Quick && DateTime.Now - s.LastUpdateCheck < TimeSpan.FromHours(20)) return;
+                await CheckForUpdatesAsync(true);
+            };
+            updateTimer.Start();
+        }
+
+        /// <summary>Ask GitHub for the newest release. Returns it (newer or not); a quiet check keeps its errors to the log.</summary>
+        public async System.Threading.Tasks.Task<UpdateInfo> CheckForUpdatesAsync(bool quiet)
+        {
+            try
+            {
+                var u = await System.Threading.Tasks.Task.Run(() => Updates.Latest());
+                var s = Data.Settings;
+                s.LastUpdateCheck = DateTime.Now;
+                Save();
+                if (u.Version > Updates.Current)
+                {
+                    AvailableUpdate = u;
+                    RaiseUpdateFound();
+                    if (quiet && u.VersionText != s.SkipVersion && !RecentlyFailed(u))   // one that didn't go in was said already
+                    {
+                        if (s.InstallUpdatesAutomatically && Updates.FileFor(u) != null) DownloadQuietly(u);
+                        else TellAboutUpdate(u);
+                    }
+                }
+                else AvailableUpdate = null;
+                return u;
+            }
+            catch (Exception ex)
+            {
+                if (!quiet) throw;
+                Updates.Log("update check: " + ex.Message);
+                return null;
+            }
+        }
+
+        void TellAboutUpdate(UpdateInfo u)
+        {
+            Notify(Program.AppName + " " + u.VersionText + " is ready (you have " + Updates.CurrentText + "). Click to see what's new.",
+                   () => OpenSettings(SettingsWindow.UpdatesTab));
+        }
+
+        /// <summary>Download and check the new version in the background, then wait for a quiet moment to put it in.</summary>
+        async void DownloadQuietly(UpdateInfo u)
+        {
+            if (waitingFile != null && waitingVersion == u.Version)
+            {
+                if (quietTimer != null) quietTimer.Start();   // (stopped while installing by itself was off)
+                return;
+            }
+            if (downloadingQuietly) return;
+            downloadingQuietly = true;
+            try
+            {
+                string file = await System.Threading.Tasks.Task.Run(() => Updates.Download(u, null, () => exiting));
+                if (exiting) return;
+                if (waitingFile != null && !string.Equals(waitingFile, file, StringComparison.OrdinalIgnoreCase))
+                    try { System.IO.File.Delete(waitingFile); } catch (Exception) { }   // an older one still waiting
+                waitingFile = file;
+                waitingVersion = u.Version;
+                Updates.Log("update " + u.VersionText + " downloaded; it goes in at a quiet moment");
+                RaiseUpdateFound();
+                if (quietTimer == null)
+                {
+                    quietTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(Updates.Quick ? 2 : 60) };
+                    quietTimer.Tick += delegate { InstallIfQuiet(); };
+                }
+                quietTimer.Start();
+            }
+            catch (Exception ex)
+            {
+                Updates.Log("automatic update download: " + ex.Message);   // tried again at the next check
+            }
+            finally { downloadingQuietly = false; }
+        }
+
+        /// <summary>
+        /// A quiet moment: the launcher and all its windows closed (Settings, the notes, a dialog), and nobody at the
+        /// keyboard or mouse for a few minutes. Restarting then loses nothing, and nobody sees it.
+        /// </summary>
+        bool QuietMoment()
+        {
+            if (exiting || ModalOpen || settings != null) return false;
+            foreach (Window w in Windows)
+                if (w.IsVisible) return false;
+            return Native.IdleTime() >= TimeSpan.FromSeconds(Updates.Quick ? 5 : 180);
+        }
+
+        void InstallIfQuiet()
+        {
+            var s = Data.Settings;
+            if (waitingFile == null || !s.InstallUpdatesAutomatically || !s.CheckForUpdates) { quietTimer.Stop(); return; }
+            if (!QuietMoment()) return;
+            quietTimer.Stop();
+            string file = waitingFile;
+            waitingFile = null;
+            string error = ApplyUpdate(file, true);   // on success the launcher closes; the new version starts
+            if (error == null) return;
+            // It can't go in by itself (the installer can't be started, the folder can't be written to): it's offered
+            // the usual way, and tried by itself again a day later.
+            Updates.Log("automatic update: " + error);
+            NotInstalled(waitingVersion);
+            try { System.IO.File.Delete(file); } catch (Exception) { }
+            RaiseUpdateFound();
+            if (AvailableUpdate != null) TellAboutUpdate(AvailableUpdate);
+        }
+
+        void NotInstalled(Version v)
+        {
+            if (v == null) return;
+            var s = Data.Settings;
+            s.UpdateFailed = Updates.Text(v);
+            s.UpdateFailedAt = DateTime.Now;
+            Save();
+        }
+
+        /// <summary>
+        /// Put a downloaded, checked update in and restart into it: an installer is started (it waits for the launcher to
+        /// close, then starts the new version), or the program is swapped in and started. Returns what went wrong, or null
+        /// (and the launcher closes). <paramref name="silently"/>: nothing is shown, and the new version starts out of
+        /// sight with no message; otherwise the installer shows its progress and the launcher opens again.
+        /// </summary>
+        public string ApplyUpdate(string downloaded, bool silently)
+        {
+            if (Updates.IsInstaller(downloaded))
+            {
+                string error = StartInstaller(downloaded, silently ? "auto" : "click");
+                if (error != null) return error;
+            }
+            else
+            {
+                string problem = Updates.Install(downloaded);
+                if (problem != null) return problem;
+                try
+                {
+                    string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, silently ? "--background --updated --silent" : "--updated")
+                    {
+                        UseShellExecute = false, WorkingDirectory = System.IO.Path.GetDirectoryName(exe)
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Updates.Restore();
+                    return "The new version couldn't be started (" + ex.Message + "), so nothing was changed.";
+                }
+            }
+            if (waitingFile != null && !string.Equals(waitingFile, downloaded, StringComparison.OrdinalIgnoreCase))
+            {
+                try { System.IO.File.Delete(waitingFile); } catch (Exception) { }   // one waiting for a quiet moment isn't needed now
+                waitingFile = null;
+            }
+            ExitApp();
+            return null;
+        }
+
+        /// <summary>
+        /// Start a downloaded installer (see <see cref="Updates.RunInstaller"/>), noting which version it's for so the
+        /// next start can tell whether it went in. Null once it has started, otherwise what went wrong.
+        /// </summary>
+        string StartInstaller(string setup, string mode)
+        {
+            var s = Data.Settings;
+            var fv = System.Diagnostics.FileVersionInfo.GetVersionInfo(setup);
+            s.UpdateInstalling = fv.FileMajorPart + "." + fv.FileMinorPart + "." + fv.FileBuildPart;
+            try { s.UpdateInstallerPid = Updates.RunInstaller(setup, mode); }
+            catch (Exception ex)
+            {
+                Updates.Log("starting the installer: " + ex.Message);
+                s.UpdateInstalling = "";
+                s.UpdateInstallerPid = 0;
+                return "The installer couldn't be started (" + ex.Message + ").";
+            }
+            finally { Save(); }
+            Updates.Log("installer for " + s.UpdateInstalling + " started (" + mode + ")");
+            return null;
+        }
+
+        /// <summary>
+        /// Exit from the tray menu, with an update downloaded and waiting for a quiet moment: it goes in now, with nothing
+        /// shown, and the launcher isn't started again (the next start is the new version).
+        /// </summary>
+        void InstallOnExit()
+        {
+            string file = waitingFile;
+            var s = Data.Settings;
+            if (file == null || exiting || !s.InstallUpdatesAutomatically || !s.CheckForUpdates) return;
+            waitingFile = null;
+            if (quietTimer != null) quietTimer.Stop();
+            string error = Updates.IsInstaller(file) ? StartInstaller(file, "exit") : Updates.Install(file);
+            if (error == null) Updates.Log("update " + Updates.Text(waitingVersion) + " goes in as the launcher closes");
+            else
+            {
+                Updates.Log("update on exit: " + error);
+                NotInstalled(waitingVersion);
+            }
         }
 
         // ---------- export / import ----------
@@ -657,6 +980,12 @@ namespace ReadyLauncher
             // Keep this PC's window position: the backup may come from a different screen layout.
             d.Settings.WinLeft = Data.Settings.WinLeft;
             d.Settings.WinTop = Data.Settings.WinTop;
+            // And where this PC's updates are at (the backup's would be another PC's, or older).
+            d.Settings.LastUpdateCheck = Data.Settings.LastUpdateCheck;
+            d.Settings.UpdateInstalling = Data.Settings.UpdateInstalling;
+            d.Settings.UpdateInstallerPid = Data.Settings.UpdateInstallerPid;
+            d.Settings.UpdateFailed = Data.Settings.UpdateFailed;
+            d.Settings.UpdateFailedAt = Data.Settings.UpdateFailedAt;
             Data = d;
             Save();
             if (!Program.TestMode) RegisterHotkey(true);
@@ -704,8 +1033,20 @@ namespace ReadyLauncher
             catch (Exception) { }
         }
 
+        /// <summary>Exit from the tray menu: an update that's downloaded and waiting goes in as the launcher closes.</summary>
+        public void ExitByUser()
+        {
+            InstallOnExit();
+            ExitApp();
+        }
+
+        /// <summary>Close the launcher, saving everything first.</summary>
         public void ExitApp()
         {
+            if (exiting) return;
+            exiting = true;
+            if (updateTimer != null) updateTimer.Stop();
+            if (quietTimer != null) quietTimer.Stop();
             Launcher.HideLauncher();
             Save();
             Native.UnregisterHotKey(hotkeyWindow.Handle, HotkeyId);
