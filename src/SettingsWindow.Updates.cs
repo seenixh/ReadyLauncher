@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -7,7 +9,7 @@ using System.Windows.Documents;
 namespace ReadyLauncher
 {
     /// <summary>
-    /// The Updates tab: the version you have and a check for a newer one; the newer release, when there is one, with what's
+    /// The Updates section: the version you have and a check for a newer one; the newer release, when there is one, with what's
     /// new and a button to put it in; whether updates are looked for and put in by themselves; and the project's pages.
     /// </summary>
     internal partial class SettingsWindow
@@ -147,8 +149,7 @@ namespace ReadyLauncher
             var s = app.Data.Settings;
             if (u == null || u.Version <= Updates.Current) { updateCard.Visibility = Visibility.Collapsed; return; }
             updateTitle.Text = "Version " + u.VersionText + " is available";
-            string notes = (u.Notes ?? "").Replace("\r\n", "\n").Trim();
-            updateNotes.Text = notes.Length > 0 ? notes.Replace("\n", Environment.NewLine) : "(No notes came with this release.)";
+            updateNotes.Text = PlainNotes(u.Notes);
             var f = Updates.FileFor(u);
             updateHow.Text = (f == null ? "This release has nothing to download from here: Release page opens it on GitHub."
                               : f == u.Setup ? "Downloads the new installer from GitHub, checks it and runs it (it shows its progress), then " + Program.AppName + " starts again."
@@ -160,6 +161,25 @@ namespace ReadyLauncher
             installUpdate.Content = f == null ? "Open the release page" : "Download and install";
             skipUpdate.Visibility = u.VersionText == s.SkipVersion ? Visibility.Collapsed : Visibility.Visible;
             updateCard.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>
+        /// A release's notes (written in Markdown for GitHub) as plain text: headings without their #, list items with a
+        /// bullet, and no **bold**, `code` marks or link addresses.
+        /// </summary>
+        internal static string PlainNotes(string md)
+        {
+            if (string.IsNullOrWhiteSpace(md)) return "No notes came with this release.";
+            var lines = md.Replace("\r\n", "\n").Split('\n').Select(l =>
+            {
+                string s = l.TrimEnd();
+                string t = s.TrimStart();
+                if (t.StartsWith("#")) s = t.TrimStart('#').Trim();
+                else if (t.StartsWith("- ") || t.StartsWith("* ")) s = new string(' ', s.Length - t.Length) + "\u2022  " + t.Substring(2);
+                s = s.Replace("**", "").Replace("__", "").Replace("`", "");
+                return Regex.Replace(s, @"\[([^\]]+)\]\(([^)]+)\)", "$1");   // [text](address) -> text
+            });
+            return string.Join(Environment.NewLine, lines).Trim();
         }
 
         void SetUpdateProblem(string text)

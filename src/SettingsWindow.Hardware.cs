@@ -12,7 +12,7 @@ using System.Windows.Threading;
 
 namespace ReadyLauncher
 {
-    /// <summary>The "Hardware monitoring" tab: which live readings to show above the launcher, and how.</summary>
+    /// <summary>The "Hardware monitoring" section: which live readings to show above the launcher, and how.</summary>
     internal partial class SettingsWindow
     {
         ComboBox sensorAlign, sensorSize, sensorFill, sensorStyle, sensorGraph, sensorTileText;
@@ -50,6 +50,7 @@ namespace ReadyLauncher
             });
 
             sensorAlign = Combo((int)s.SensorAlign, "Left", "Center", "Right");
+            AddPart(g, "Tiles");
             AddRow(g, "Line them up", sensorAlign);
             sensorFill = Combo(s.SensorFillBottom ? 1 : 0, "Top row first (extra rows go below it)", "Bottom row first, next to the launcher (extra rows go above it)");
             AddRow(g, "Fill rows", sensorFill);
@@ -91,6 +92,7 @@ namespace ReadyLauncher
             sensorEvery.TextChanged += delegate { ShowGraphSpan(); };
             ShowGraphSpan();
 
+            AddPart(g, "Colors");
             sensorText = AddColorRow(g, "Text color", s.SensorTextColor, "Auto", "Automatic: whatever reads well on the background", new[] { "#FFFFFF", "#000000", "#FFB900", "#4A9EFF", "#3CCB6A", "#FF5C5C", "#B8A600" });
             sensorBack = AddColorRow(g, "Background color", s.SensorBackColor, "Auto", "The same color as the launcher", null);
 
@@ -98,6 +100,7 @@ namespace ReadyLauncher
             externalSensors.Content = new TextBlock { Text = "Always look for HWiNFO and Libre Hardware Monitor, and add their sensors when they're found", TextWrapping = TextWrapping.Wrap };
             externalSensors.Margin = new Thickness(0, 8, 0, 0);
             externalSensors.Click += delegate { FillSensorList(CheckedSensors()); };
+            AddPart(g, "Sensors");
             AddRow(g, "", externalSensors);
 
             // The sensor picker: one tab per provider, plus where to get more sensors.

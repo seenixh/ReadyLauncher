@@ -114,7 +114,11 @@ round button at the start of the strip.
 **Settings** (gear icon or tray menu) stays in front of the launcher while it's open, and closes when
 the launcher closes (changes you haven't applied are dropped, as with Cancel). Rest the mouse on any
 setting's title, option or button for a short description of what it does (each sensor in the list says
-what it measures). It has eight tabs:
+what it measures). Its settings are one page of eight sections that scrolls. Beside it is a list of the sections,
+with the parts of the longer ones under them: it follows the scrolling, and a click goes to that section.
+Above the list, **Find a setting** (**Ctrl+F**) finds settings by the words on them, in their descriptions or in
+their choices, the best first. Enter or a click goes to one and lights it up for a moment, the arrow keys go through
+what was found, and Esc clears the search. In a narrow window the list makes way for the settings. The sections:
 
 - **General**: open shortcut, launcher size (small, medium, large or a custom width x height in
   pixels), open/close animation (fade, slide up, slide down, zoom, pop, blur, TV static, flip, digital rain, beam, glass, Randomize for a different one each time it opens, or none), its speed (25% to 300%) and which windows beside the launcher animate with it (all of them, or any of: notes, sensor bar, detached strip, outside volume control), volume
@@ -127,7 +131,7 @@ what it measures). It has eight tabs:
   volume* (after clicking a volume button or moving the slider) and
   how far an outside volume control sits from the window, open icons with a double-click, hide-after-launch, hide-when-clicking-away,
   start with Windows (and a sign-out or restart that's canceled leaves the launcher open), the **Settings theme** (a square button in each theme's color: follow system,
-  light, light grey, grey, dark grey, dark or Christmas; you see each one right away; the text / line, keyboard
+  light, light gray, gray, dark gray, dark or Christmas; you see each one right away; the text / line, keyboard
   shortcut, add-all-apps and warning levels windows and every right-click menu use it too, and checkboxes are a shade darker than their
   panel rather than white; the notes' checklist boxes take the notes' own colors), and **Backup**: *Export* / *Import*
   and automatic backups (see below).
@@ -135,7 +139,7 @@ what it measures). It has eight tabs:
   (the scroll bar takes a shade of the background color, and shows once the icons themselves reach the bottom
   edge, with room below for their names and a spare row to drop more; it sits at the launcher's right edge, outside a volume control
   inside the launcher, which stays put), background color, background transparency
-  (icons stay solid), background picture and its transparency. **Disable** switches a picture off but keeps it chosen (its location stays in the box, greyed out); **Enable** switches it back on, and choosing a new picture with Browse switches it on too.
+  (icons stay solid), background picture and its transparency. **Disable** switches a picture off but keeps it chosen (its location stays in the box, grayed out); **Enable** switches it back on, and choosing a new picture with Browse switches it on too.
   **Theme**: a ready-made look for everything at once: the background picture and the colors of the launcher, its
   buttons, the volume control, icon names, the notes window, the quick launch strip, the sensor bar and the Settings window.
   *Christmas Lights* is a snowy night with a house covered in big old-fashioned colored bulbs, in pine green, cranberry
@@ -159,7 +163,7 @@ what it measures). It has eight tabs:
   every 20 to 60 seconds, or custom: your own, set with *Custom activity*'s sliders (for the strip's lamps, the
   monitor's lamps and its mini lamps, a speed from 1, slower than standby, to 20, four times as quick as computing,
   and how many are lit, 0 to 100%); *Saved activities* keeps ones you like under a name, to choose again or delete. *Lamp colors* is red and amber, or your own: tick one or more of pink,
-  red, orange, amber, gold, yellow, green, cyan, blue, purple, grey and white, and as many *Custom colors* as you like, any color
+  red, orange, amber, gold, yellow, green, cyan, blue, purple, gray and white, and as many *Custom colors* as you like, any color
   you like from a color wheel (change or remove each one later). Several colors are mixed while blinking, and one to a letter in text. *Pastel* makes any of
   them softer. It only runs while the launcher is showing. **Right-click the strip** for a menu with all of its
   settings, in groups (the strip, its text, its reminders), each showing what it's set to now; from there you can also
@@ -254,8 +258,8 @@ apps. Those need a hardware monitoring app: **HWiNFO** or **Libre Hardware Monit
 With *Always look for HWiNFO and Libre Hardware Monitor* switched on (the default), their sensors are
 added on their own tab (grouped by device), while they're running and sharing them. The tabs update by
 themselves when either app starts or stops. Once found,
-their sensors stay listed even after the app is closed: they're greyed out with a note saying the app
-isn't active, and any you chose stay on the bar, greyed out and reading "not active", until the app runs
+their sensors stay listed even after the app is closed: they're grayed out with a note saying the app
+isn't active, and any you chose stay on the bar, grayed out and reading "not active", until the app runs
 again.
 
 - **Libre Hardware Monitor** needs the PawnIO driver, which it offers to install. It shares its
@@ -269,11 +273,11 @@ again.
 The *Check for HWiNFO and Libre Hardware Monitor* button says whether each is installed, running and
 sharing, and what to switch on if it isn't.
 
-**Removing PawnIO:** the *PawnIO driver* row on the Hardware monitoring tab says whether the driver is
+**Removing PawnIO:** the *PawnIO driver* row in Settings → Hardware monitoring says whether the driver is
 installed. *Remove PawnIO driver* removes it completely: it runs PawnIO's own uninstaller, then
 removes anything left behind (the driver package in Windows' driver store, an unused service entry).
 Windows asks for permission first. Close Libre Hardware Monitor before removing it. The button is
-greyed out when PawnIO isn't installed. The launcher itself never runs as administrator.
+grayed out when PawnIO isn't installed. The launcher itself never runs as administrator.
 
 Official downloads only:
 
@@ -340,7 +344,7 @@ copy to save everything and close); a copy older than 2.6 doesn't know that, so 
 - `src/LauncherWindow.Background.cs`: "Send to background" (open behind other windows until closed)
 - `src/LauncherWindow.Snap.cs`: free placement that lines icons up with nearby ones, and its guide lines
 - `src/Sensors.cs`, `src/SensorWindow.cs`, `src/LauncherWindow.Sensors.cs`, `src/SettingsWindow.Hardware.cs`:
-  hardware monitoring (reading sensors, the bar above the launcher with its tiles and mini graphs, the settings tab);
+  hardware monitoring (reading sensors, the bar above the launcher with its tiles and mini graphs, its part of Settings);
   `src/SensorLevels.cs`, `src/WarningLevelsWindow.cs`: warning colors (built-in levels, your own, and the window to set them);
   `src/ExternalSensors.cs`: reading HWiNFO and Libre Hardware Monitor sensors; `src/PawnIo.cs`:
   finding and removing the PawnIO driver
@@ -349,6 +353,7 @@ copy to save everything and close); a copy older than 2.6 doesn't know that, so 
 - `src/TileView.cs`: one icon; `src/IconCache.cs`: shell icon loading
 - `src/ShellHelper.cs`: launching, drag data, most-used / recently-installed lists
 - `src/VolumeControl.cs`: system volume (Core Audio) and the slider / button panel
-- `src/SettingsWindow.cs` (`src/SettingsWindow.Help.cs`: the description for every setting), `src/InputDialog.cs`, `src/Models.cs`, `src/Native.cs`
+- `src/SettingsWindow.cs` (`src/SettingsWindow.Index.cs`: the page of sections, the list beside it and Find a setting;
+  `src/SettingsWindow.Help.cs`: the description for every setting), `src/InputDialog.cs`, `src/Models.cs`, `src/Native.cs`
 - `src/SettingsTheme.cs`: the Settings window's seven themes; `src/Themes.cs`: the launcher themes (Theme in Appearance) and the Christmas Lights picture they draw; `src/Updates.cs`,
-  `src/SettingsWindow.Updates.cs`: checking GitHub for a newer version and installing it, and the Updates tab
+  `src/SettingsWindow.Updates.cs`: checking GitHub for a newer version and installing it, and the Updates section

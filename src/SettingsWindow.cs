@@ -11,23 +11,19 @@ namespace ReadyLauncher
     internal partial class SettingsWindow : Window
     {
         readonly LauncherApp app;
-        readonly TabControl tabs;
         ModifierKeys mods;
         Key key;
 
-        // The tabs, in order.
+        // The sections, in order (they were tabs once: see ShowTab).
         public const int GeneralTab = 0, AppearanceTab = 1, LampStripTab = 2, QuickLaunchTab = 3, NotesTab = 4, AppsTab = 5, HardwareTab = 6, UpdatesTab = 7;
 
-        public void ShowTab(int index)
-        {
-            if (index >= 0 && index < tabs.Items.Count) tabs.SelectedIndex = index;
-        }
-
-        /// <summary>Scrolls the Lamp strip tab to its reminders.</summary>
+        /// <summary>Scrolls the page to the lamp strip's reminders.</summary>
         public void ShowReminder()
         {
-            Dispatcher.BeginInvoke(new Action(() => { if (addReminder != null) addReminder.BringIntoView(); }), System.Windows.Threading.DispatcherPriority.Loaded);
+            ShowSoon(reminderPart, 12);
         }
+
+        TextBlock reminderPart;   // the title of the lamp strip's reminders
 
         // General
         TextBox hotkeyBox, customW, customH;
@@ -127,9 +123,14 @@ namespace ReadyLauncher
             key = s.HotkeyKey;
 
             Title = Program.AppName + " settings";
-            Width = 730;
-            SizeToContent = SizeToContent.Height;
-            ResizeMode = ResizeMode.NoResize;
+            // Room for the list of sections beside the cards; narrower (it can be made as narrow as the cards), the list
+            // makes way. As tall as it can be, up to a point: the page scrolls.
+            var work = SystemParameters.WorkArea;
+            Width = Math.Min(960, work.Width);
+            Height = Math.Min(900, work.Height);
+            MinWidth = Math.Min(730, work.Width);
+            MinHeight = Math.Min(420, work.Height);
+            ResizeMode = ResizeMode.CanResize;
             Topmost = true;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
@@ -150,15 +151,15 @@ namespace ReadyLauncher
             // forward as Settings closes) and the windows around it came up over it, part by part.
             Closing += delegate { GoNow(); };
 
-            tabs = new TabControl { Margin = new Thickness(12, 12, 12, 0) };
-            tabs.Items.Add(new TabItem { Header = "General", Content = Scrolling(BuildGeneral(s)) });
-            tabs.Items.Add(new TabItem { Header = "Appearance", Content = Scrolling(BuildAppearance(s)) });
-            tabs.Items.Add(new TabItem { Header = "Lamp strip", Content = Scrolling(BuildLampStrip(s)) });
-            tabs.Items.Add(new TabItem { Header = "Quick launch strip", Content = Scrolling(BuildQuickLaunch(s)) });
-            tabs.Items.Add(new TabItem { Header = "Notes", Content = Scrolling(BuildNotes(s)) });
-            tabs.Items.Add(new TabItem { Header = "Apps", Content = Scrolling(BuildApps(s)) });
-            tabs.Items.Add(new TabItem { Header = "Hardware monitoring", Content = Scrolling(BuildHardware(s)) });
-            tabs.Items.Add(new TabItem { Header = "Updates", Content = Scrolling(BuildUpdates(s)) });
+            var page = BuildBody();
+            AddCard("General", BuildGeneral(s));
+            AddCard("Appearance", BuildAppearance(s));
+            AddCard("Lamp strip", BuildLampStrip(s));
+            AddCard("Quick launch strip", BuildQuickLaunch(s));
+            AddCard("Notes", BuildNotes(s));
+            AddCard("Apps", BuildApps(s));
+            AddCard("Hardware monitoring", BuildHardware(s));
+            AddCard("Updates", BuildUpdates(s));
             RestoreIfThemeGone(s);
             colorsKey = LampColorsKey();   // (so OK keeps saved or random colors from the strip's menu, unless colors are changed here)
 
@@ -176,7 +177,7 @@ namespace ReadyLauncher
             var root = new DockPanel();
             DockPanel.SetDock(buttons, Dock.Bottom);
             root.Children.Add(buttons);
-            root.Children.Add(tabs);
+            root.Children.Add(page);
             Content = root;
             ExplainEverything(buttons);   // a description on every title, option and button
             if (Program.TestMode)
@@ -231,6 +232,7 @@ namespace ReadyLauncher
             var hk = new StackPanel();
             hk.Children.Add(hotkeyBox);
             hk.Children.Add(hotkeyHint);
+            AddPart(g, "Launcher");
             AddRow(g, "Open launcher with", hk);
 
             windowSize = Combo((int)s.WindowSize, "Small (640 x 420)", "Medium (900 x 560)", "Large (1200 x 760)", "Custom size");
@@ -250,6 +252,7 @@ namespace ReadyLauncher
             AddRow(g, "Launcher size", sizeStack);
 
             animation = Combo(Math.Max(0, Array.IndexOf(AnimationOrder, s.Animation)), AnimationNames);
+            AddPart(g, "Animations");
             AddRow(g, "Open / close animation", animation);
             animationSpeed = AddSliderRow(g, "Animation speed", s.AnimationSpeed, 25, 300, "%");
 
@@ -287,6 +290,7 @@ namespace ReadyLauncher
             animationState();
 
             volume = Combo((int)s.Volume, "Off", "Inside the launcher, left", "Inside the launcher, right", "Outside the launcher, left", "Outside the launcher, right");
+            AddPart(g, "Volume control");
             AddRow(g, "Volume control", volume);
             volumeSize = Combo((int)s.VolumeSize, "Small", "Medium", "Large", "Extra large");
             AddRow(g, "Volume control size", volumeSize);
@@ -363,15 +367,16 @@ namespace ReadyLauncher
             hideAfter = Check("Hide the launcher after opening an app", s.HideAfterLaunch);
             hideDeact = Check("Hide the launcher when I click outside it", s.HideOnDeactivate);
             startup = Check("Start the launcher when I sign in to Windows", LauncherApp.IsStartupEnabled());
-            var checks = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+            var checks = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
             checks.Children.Add(doubleClick);
             checks.Children.Add(hideAfter);
             checks.Children.Add(hideDeact);
             checks.Children.Add(startup);
+            AddPart(g, "Behavior");
             AddRow(g, "", checks);
 
             // The Settings theme: one square button per theme, in that theme's color.
-            var swatches = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 16, 0, 4) };
+            var swatches = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 6, 0, 4) };
             for (int i = 0; i < SettingsTheme.Names.Length; i++)
             {
                 var mode = (SettingsThemeMode)i;
@@ -390,8 +395,8 @@ namespace ReadyLauncher
             themeName = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8 };
             swatches.Children.Add(themeName);
             ShowThemeChoice();
+            AddPart(g, "Settings window");
             AddRow(g, "Settings theme", swatches);
-            ((TextBlock)g.Children[g.Children.Count - 2]).Margin = new Thickness(0, 19, 16, 0);
 
             var export = new Button { Content = "Export...", Padding = new Thickness(12, 2, 12, 2), ToolTip = "Save everything to a file" };
             var import = new Button { Content = "Import...", Padding = new Thickness(12, 2, 12, 2), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Load everything from a file you exported" };
@@ -523,15 +528,12 @@ namespace ReadyLauncher
             public IntPtr Handle { get { return handle; } }
         }
 
-        /// <summary>A row set a little apart from the one above, with its label lined up with its first line.</summary>
+        /// <summary>A part of the page with a title of its own (listed beside the cards), and what's in it below.</summary>
         static void AddSection(Grid g, string label, FrameworkElement content)
         {
-            content.Margin = new Thickness(0, 14, 0, 0);
-            int row = g.RowDefinitions.Count;
+            AddPart(g, label);
+            content.Margin = new Thickness(0, 8, 0, 0);
             AddRow(g, "", content);
-            var t = new TextBlock { Text = label, Margin = new Thickness(0, 17, 16, 0) };
-            Grid.SetRow(t, row);
-            g.Children.Add(t);
         }
 
         UIElement BuildAppearance(AppSettings s)
@@ -539,6 +541,7 @@ namespace ReadyLauncher
             var g = Page();
 
             // Themes: a picture and colors for everything, all at once; built in, saved from your own look, or shared.
+            AddPart(g, "Theme");
             AddThemeRows(g, s);
             AddRow(g, "", new TextBlock
             {
@@ -547,6 +550,7 @@ namespace ReadyLauncher
             });
 
             iconSize = Combo(Array.IndexOf(AppSettings.IconSizeOrder, s.IconSize), "Tiny", "Extra small", "Small", "Medium", "Large");
+            AddPart(g, "Icons");
             AddRow(g, "Icon size", iconSize);
             showLabels = Check("Show names under icons", s.ShowLabels);
             AddRow(g, "", showLabels);
@@ -557,16 +561,18 @@ namespace ReadyLauncher
             scrollEnabled = Check("Scroll when there are more icons than fit (scroll bar and mouse wheel)", s.ScrollEnabled);
             AddRow(g, "", scrollEnabled);
 
+            AddPart(g, "Background");
             colorBox = AddColorRow(g, "Background color", s.BackgroundColor, false);
             winTransparency = AddSliderRow(g, "Background transparency", s.WindowTransparency, 0, 95, "%");
             AddRow(g, "", new TextBlock { Text = "Icons and text stay solid; only the background becomes see-through.", FontSize = 11.5, Opacity = 0.7, Margin = new Thickness(0, 2, 0, 6) });
             imageRow = AddImageRow(g, "Background picture", s.BackgroundImage, s.BackgroundImageOff);
             imageTransparency = AddSliderRow(g, "Picture transparency", s.BackgroundImageTransparency, 0, 100, "%");
 
+            AddPart(g, "Colors of its parts");
             AddRow(g, "", new TextBlock
             {
                 Text = "Colors of the launcher's parts. Auto keeps each one readable on what's behind it.",
-                FontSize = 11.5, Opacity = 0.7, Margin = new Thickness(0, 14, 0, 4), TextWrapping = TextWrapping.Wrap
+                FontSize = 11.5, Opacity = 0.7, Margin = new Thickness(0, 4, 0, 4), TextWrapping = TextWrapping.Wrap
             });
             buttonsColorBox = AddColorRow(g, "Top buttons color", s.ButtonsColor, "Auto", AutoPartTip, PartPresets);
             volumeColorBox = AddColorRow(g, "Volume control color", s.VolumeColor, "Auto", AutoPartTip, PartPresets);
@@ -605,6 +611,7 @@ namespace ReadyLauncher
                               "At the bottom of the quick launch strip", "Behind the quick launch strip's icons");
             AddRow(g, "Position", lampPlace);
             lampColors = Combo(Array.IndexOf(LauncherWindow.ColorChoices, s.LampColors), LauncherWindow.ColorChoices.Select(LauncherWindow.ColorsText).ToArray());
+            AddPart(g, "Colors");
             AddRow(g, "Lamp colors", lampColors);
             // Saved colors, or ones picked at random, from the strip's menu: said here, and kept unless colors are chosen here.
             lampColorsNote = new TextBlock { FontSize = 11.5, Opacity = 0.7, Margin = new Thickness(0, 2, 0, 4), TextWrapping = TextWrapping.Wrap };
@@ -622,7 +629,7 @@ namespace ReadyLauncher
                 lampPastel.Unchecked += delegate { paint(); };
                 var words = new StackPanel { Orientation = Orientation.Horizontal };
                 words.Children.Add(dot);
-                words.Children.Add(new TextBlock { Text = one.ToString(), Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+                words.Children.Add(new TextBlock { Text = LampPalette.Shown(one.ToString()), Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
                 var box = new CheckBox { Content = words, IsChecked = s.LampPicked.Contains(one), Width = 86, Margin = new Thickness(0, 2, 2, 2), VerticalContentAlignment = VerticalAlignment.Center };
                 lampHues[one] = box;
                 hueBoxes.Children.Add(box);
@@ -644,6 +651,7 @@ namespace ReadyLauncher
             lampPastel.Unchecked += delegate { FillCustoms(); };
             AddRow(g, "", lampPastel);
             lampRows = Combo(s.LampRows - LampFont.MinRows, Enumerable.Range(LampFont.MinRows, LampFont.MaxRows - LampFont.MinRows + 1).Select(LauncherWindow.HeightText).ToArray());
+            AddPart(g, "Size");
             AddRow(g, "Lamp strip height", lampRows);
             lampTextTails = Check("Leave room for the tails of g, j, p, q and y", s.LampTextTails);
             AddRow(g, "", lampTextTails);
@@ -653,6 +661,7 @@ namespace ReadyLauncher
             AddRow(g, "Lamps for tails", lampTailRows);
             lampMode = Combo((int)s.LampMode, "Standby (slowest, few lamps lit)", "Idle (slow, few lamps lit)", "Computing", "Alert (busier, with a sweep of light)",
                              LauncherWindow.RandomLampsText, LauncherWindow.CustomLampsText);
+            AddPart(g, "Activity");
             AddRow(g, "Lamp activity", lampMode);
             lampActivityNote = new TextBlock { FontSize = 11.5, Opacity = 0.7, Margin = new Thickness(0, 2, 0, 4), TextWrapping = TextWrapping.Wrap };
             ShowLampActivityNote(s);
@@ -731,9 +740,11 @@ namespace ReadyLauncher
             FillActivities();
             lampMonitor = Combo((int)s.LampMonitor, "None", "At the left end of the strip", "At the right end of the strip");
             lampMonitor.ToolTip = "A computer cabinet lettered WOPR, with a few lamps blinking in its window, standing at one end of the strip and rising above it. It shows when the strip is above or below the launcher (outside).";
+            AddPart(g, "Monitor");
             AddRow(g, "Monitor", lampMonitor);
             lampTextMode = Combo((int)s.LampTextMode, "None (the lamps just blink)", "Scroll it across the strip", "Flash it on the strip", "Keep it still on the strip", "Fade it in out of the blinking lamps, and back");
             lampTextMode.ToolTip = "Spells out your text in lamps on the strip, instead of blinking.";
+            AddPart(g, "Text");
             AddRow(g, "Lamp text", lampTextMode);
             lampText = new TextBox { Text = s.LampText ?? "", Width = 250, MaxLength = 200, Padding = new Thickness(3), HorizontalAlignment = HorizontalAlignment.Left,
                                      ToolTip = "Letters, numbers and common punctuation (small letters show as capitals when the strip is 6 lamps high)" };
@@ -760,6 +771,7 @@ namespace ReadyLauncher
                 if (back) lampMonitor.SelectedIndex = (int)LampMonitorPlace.None;   // as it was before the ball
             };
             lampMonitor.SelectionChanged += delegate { if (lampMonitor.SelectedIndex == (int)LampMonitorPlace.None) lampEightBall.IsChecked = false; };
+            AddPart(g, "Magic 8 Ball");
             AddRow(g, "Magic 8 Ball", lampEightBall);
             AddRow(g, "", lampEightBallInstant);
 
@@ -775,6 +787,7 @@ namespace ReadyLauncher
             var numberRow = new StackPanel();
             numberRow.Children.Add(numberLine);
             numberRow.Children.Add(lampNumbersExample);
+            AddPart(g, "Random numbers");
             AddRow(g, "Random numbers", numberRow);
             patterns = LauncherWindow.TidyPatterns(s.LampNumberPatterns);
             lampPatterns = new ComboBox { Width = 250, Padding = new Thickness(6, 4, 6, 4), ToolTip = "Choose a saved pattern to use it" };
@@ -827,6 +840,7 @@ namespace ReadyLauncher
             var c = System.Globalization.CultureInfo.CurrentCulture;
             reminders = s.Reminders.Select(r => new LampReminder { At = r.At, Text = r.Text }).ToList();
             reminderList = new StackPanel();
+            reminderPart = AddPart(g, "Reminders");
             AddRow(g, "Reminders", reminderList);
             var at = DateTime.Today.AddDays(1).AddHours(9);
             reminderMonth = Combo(at.Month - 1, c.DateTimeFormat.MonthNames.Take(12).ToArray());
@@ -1011,11 +1025,10 @@ namespace ReadyLauncher
             finally { fillingActivities = false; }
         }
 
-        /// <summary>Scrolls the Lamp strip tab to the custom activity.</summary>
         /// <summary>Test copies only: scrolls to the Magic 8 Ball.</summary>
         public void ShowEightBall()
         {
-            Dispatcher.BeginInvoke(new Action(() => { if (lampEightBallInstant != null) lampEightBallInstant.BringIntoView(); }), System.Windows.Threading.DispatcherPriority.Loaded);
+            ShowSoon(lampEightBallInstant, 96);
         }
 
         /// <summary>
@@ -1052,9 +1065,10 @@ namespace ReadyLauncher
             return string.Join("\r\n", log);
         }
 
+        /// <summary>Scrolls the page to the lamp strip's custom activity.</summary>
         public void ShowActivity()
         {
-            Dispatcher.BeginInvoke(new Action(() => { if (activityLine != null) activityLine.BringIntoView(); }), System.Windows.Threading.DispatcherPriority.Loaded);
+            ShowSoon(activityLine, 96);
         }
 
         /// <summary>
@@ -1549,6 +1563,7 @@ namespace ReadyLauncher
             AddRow(g, "", dockDivider);
             dockDivider.IsEnabled = !s.DockDetached;   // a floating strip has no divider
             dockDetached.Click += delegate { dockDivider.IsEnabled = dockDetached.IsChecked != true; };
+            AddPart(g, "Look");
             dockColorBox = AddColorRow(g, "Strip color", s.DockBackgroundColor, true);
             dockImageRow = AddImageRow(g, "Strip picture", s.DockBackgroundImage, s.DockImageOff);
             dockImageTransparency = AddSliderRow(g, "Picture transparency", s.DockImageTransparency, 0, 100, "%");

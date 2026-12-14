@@ -10,8 +10,8 @@ using WF = System.Windows.Forms;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 [assembly: System.Reflection.AssemblyTitle("Ready Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Ready Launcher")]
-[assembly: System.Reflection.AssemblyVersion("2.6.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.6.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.6.1.0")]
 
 namespace ReadyLauncher
 {
@@ -390,12 +390,35 @@ namespace ReadyLauncher
                 w.Top = -30000;
                 if (tab == "activity" || tab == "activityview") { w.ShowTab(SettingsWindow.LampStripTab); w.ShowActivity(); }
                 else if (tab == "ball" || tab == "ballview") { w.ShowTab(SettingsWindow.LampStripTab); w.ShowEightBall(); }
-                else if (tab == "reminder" || tab == "remindertest" || tab == "lampsize" || tab == "lampcolors" || tab == "numbers") { w.ShowTab(SettingsWindow.LampStripTab); w.ShowReminder(); } else w.ShowTab(int.Parse(tab));
+                else if (tab == "reminder" || tab == "remindertest" || tab == "lampsize" || tab == "lampcolors" || tab == "numbers") { w.ShowTab(SettingsWindow.LampStripTab); w.ShowReminder(); }
+                else if (tab.StartsWith("find=") || tab.StartsWith("line=")) { }
+                else if (tab == "narrow") w.Width = 730;
+                else w.ShowTab(int.Parse(tab));
                 w.Show();
+                string went = null;
+                if (tab.StartsWith("find=") || tab.StartsWith("line="))
+                {
+                    // "find=words;more words": what each finds, then the first one gone to and lit up (the picture comes a
+                    // second later, with it lit); "line=title": that line of the list clicked
+                    var soon = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                    soon.Tick += delegate
+                    {
+                        soon.Stop();
+                        string q = tab.Substring(5);
+                        if (tab.StartsWith("find="))
+                        {
+                            went = w.TestFind(q);
+                            w.TestSearch(q.Split(';')[0], true);
+                        }
+                        else went = w.TestGoToLine(q);
+                    };
+                    soon.Start();
+                }
                 var later = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
                 later.Tick += delegate
                 {
                     later.Stop();
+                    if (went != null) System.IO.File.WriteAllText(file + ".txt", went + "\r\nnow: " + w.TestFind(""));
                     if (tab == "remindertest")
                     {
                         System.IO.File.WriteAllText(file + ".txt", w.TestReminders());

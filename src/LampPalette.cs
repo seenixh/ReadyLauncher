@@ -195,6 +195,9 @@ namespace ReadyLauncher
             return list;
         }
 
+        /// <summary>A color in a list as it's named on screen (kept as "Grey", shown as "Gray").</summary>
+        public static string Shown(string entry) { return string.Equals(entry, "Grey", StringComparison.OrdinalIgnoreCase) ? "Gray" : entry; }
+
         /// <summary>A color in a list as it's kept, or null when it isn't one.</summary>
         static string Entry(string c)
         {

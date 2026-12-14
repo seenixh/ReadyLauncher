@@ -21,7 +21,7 @@ namespace ReadyLauncher
         {
             // The tabs
             { "General", "Opening the launcher, its size and animation, the volume control, how Settings looks, and backups." },
-            { "Appearance", "How the launcher looks: themes, icon size, names, layout, scrolling, background color and picture, and the colors of its parts. The lamp strip has a tab of its own." },
+            { "Appearance", "How the launcher looks: themes, icon size, names, layout, scrolling, background color and picture, and the colors of its parts. The lamp strip has a section of its own." },
             { "Lamp strip", "A strip of blinking computer lamps: where it goes, its colors, height and activity, the WOPR monitor and its Magic 8 Ball, text spelled out in lamps, random numbers and reminders. Right-click the strip for a menu with all of them." },
             { "Quick launch strip", "The row of your most-used or newest apps along one edge of the launcher." },
             { "Notes", "The notes window beside the launcher: where it sits, how big it is, its text size and color." },
@@ -52,7 +52,7 @@ namespace ReadyLauncher
             { "Hide the launcher after opening an app", "Close the launcher by itself as soon as you open an app, file or link from it." },
             { "Hide the launcher when I click outside it", "Close the launcher when you click anywhere outside it, like the Start menu does." },
             { "Start the launcher when I sign in to Windows", "Start the launcher quietly each time you sign in to Windows, so its shortcut key works right away. If you start to sign out or restart and it's canceled, the launcher stays open." },
-            { "Settings theme", "The colors of this Settings window and of the right-click menus (on icons, the lamp strip, the quick launch strip, notes and sensors): follow Windows (light or dark), or always light, light grey, grey, dark grey, dark or Christmas." },
+            { "Settings theme", "The colors of this Settings window and of the right-click menus (on icons, the lamp strip, the quick launch strip, notes and sensors): follow Windows (light or dark), or always light, light gray, gray, dark gray, dark or Christmas." },
             { "Theme", "A ready-made look: a background picture and matching colors for the launcher, its buttons, the volume control, icon names, the notes window, the quick launch strip, the sensor bar and this Settings window, all at once. You can still change any of them afterward. Save as theme keeps your own look (pictures, colors, see-through settings, animation and lamp strip) as a theme; Export saves a theme to a file to share, and Import adds one someone shared. Choose None to go back to your own look, exactly as it was." },
             { "Backup", "Save everything (icons, notes, settings and pictures) to a file, load it back, or have backups saved automatically." },
             { "Back up automatically every", "Save a backup by itself every so many days (1 to 365) into the folder below. Older backups are kept." },
@@ -170,11 +170,11 @@ namespace ReadyLauncher
         /// <summary>Gives every title, option and button in the window its description.</summary>
         void ExplainEverything(Panel bottomButtons)
         {
-            foreach (TabItem tab in tabs.Items)
+            for (int i = 0; i < cards.Count; i++)
             {
-                string name = tab.Header as string;
-                Describe(tab, name, null, name);
-                Walk(tab.Content as DependencyObject, null, name);
+                string name = cardNames[i];
+                Describe(cardTitles[i], name, null, name);
+                Walk(cardPages[i], null, name);
             }
             foreach (var b in bottomButtons.Children.OfType<Button>()) Describe(b, null, null, b.Content as string);
         }
@@ -235,7 +235,10 @@ namespace ReadyLauncher
             if (top == null) return null;
             int row = Grid.GetRow(top);
             var title = page.Children.OfType<TextBlock>().FirstOrDefault(t => Grid.GetRow(t) == row && Grid.GetColumn(t) == 0);
-            return title == null || string.IsNullOrWhiteSpace(title.Text) ? null : title.Text;
+            if (title != null && !string.IsNullOrWhiteSpace(title.Text)) return title.Text;
+            // A row without a title belongs to its part (as the Backup part's Browse... button does)
+            var part = page.Children.OfType<TextBlock>().Where(t => IsPart(t) && Grid.GetRow(t) < row).OrderBy(Grid.GetRow).LastOrDefault();
+            return part == null ? null : part.Text;
         }
 
         /// <summary>Finds the description for some text: on this tab and setting first, then on this tab, then anywhere.</summary>
@@ -326,10 +329,10 @@ namespace ReadyLauncher
         internal List<string> Undescribed()
         {
             var missing = new List<string>();
-            foreach (TabItem tab in tabs.Items)
+            for (int i = 0; i < cards.Count; i++)
             {
-                if (tab.ToolTip == null) missing.Add("tab | " + tab.Header);
-                Collect(tab.Content as DependencyObject, null, (string)tab.Header, missing);
+                if (cardTitles[i].ToolTip == null) missing.Add("section | " + cardNames[i]);
+                Collect(cardPages[i], null, cardNames[i], missing);
             }
             return missing;
         }
@@ -344,7 +347,7 @@ namespace ReadyLauncher
             {
                 var label = fe as TextBlock;
                 string what = null;
-                if (label != null && page != null && label.Parent == page && Grid.GetColumn(label) == 0 && !string.IsNullOrWhiteSpace(label.Text)) what = "title | " + label.Text;
+                if (label != null && page != null && label.Parent == page && Grid.GetColumn(label) == 0 && !string.IsNullOrWhiteSpace(label.Text) && !IsPart(label)) what = "title | " + label.Text;
                 else if (fe is ButtonBase) what = fe.GetType().Name + " | " + (TextOf(((ContentControl)fe).Content) ?? "(no text)") + " | row: " + (RowTitle(fe, page) ?? "-");
                 else if (fe is ComboBox || fe is Slider || fe is TextBox) what = fe.GetType().Name + " | row: " + (RowTitle(fe, page) ?? "-");
                 else if (fe is TabItem) what = "inner tab | " + (TextOf(((TabItem)fe).Header) ?? "?");

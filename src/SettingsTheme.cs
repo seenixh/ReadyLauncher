@@ -14,7 +14,7 @@ namespace ReadyLauncher
     /// </summary>
     internal static class SettingsTheme
     {
-        public static readonly string[] Names = { "Follow system (light or dark, like Windows)", "Light", "Light grey", "Grey", "Dark grey", "Dark", "Christmas" };
+        public static readonly string[] Names = { "Follow system (light or dark, like Windows)", "Light", "Light gray", "Gray", "Dark gray", "Dark", "Christmas" };
 
         static readonly string[] Keys =
         {
@@ -822,6 +822,55 @@ namespace ReadyLauncher
     </Setter>
   </Style>
 
+  <Style x:Key='SetNavList' TargetType='{x:Type ListBox}'>
+    <Setter Property='Background' Value='Transparent'/>
+    <Setter Property='BorderThickness' Value='0'/>
+    <Setter Property='Foreground' Value='{DynamicResource T.Text}'/>
+    <Setter Property='ScrollViewer.HorizontalScrollBarVisibility' Value='Disabled'/>
+    <Setter Property='Template'>
+      <Setter.Value>
+        <ControlTemplate TargetType='{x:Type ListBox}'>
+          <ScrollViewer Focusable='False' Padding='0' VerticalScrollBarVisibility='Auto'>
+            <ItemsPresenter/>
+          </ScrollViewer>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key='SetIndexItem' TargetType='{x:Type ListBoxItem}'>
+    <Setter Property='Margin' Value='0,1,4,1'/>
+    <Setter Property='Foreground' Value='{DynamicResource T.Text}'/>
+    <Setter Property='HorizontalContentAlignment' Value='Stretch'/>
+    <Setter Property='FocusVisualStyle' Value='{StaticResource FocusRect}'/>
+    <Setter Property='Cursor' Value='Hand'/>
+    <Setter Property='Template'>
+      <Setter.Value>
+        <ControlTemplate TargetType='{x:Type ListBoxItem}'>
+          <Grid SnapsToDevicePixels='True'>
+            <Border x:Name='bd' CornerRadius='5' Background='Transparent' Padding='{TemplateBinding Padding}'>
+              <ContentPresenter/>
+            </Border>
+            <Border x:Name='pill' Width='3' Height='16' CornerRadius='1.5' HorizontalAlignment='Left'
+                    Background='{DynamicResource T.Accent}' Visibility='Collapsed'/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='bd' Property='Background' Value='{DynamicResource T.TabHover}'/></Trigger>
+            <Trigger Property='IsSelected' Value='True'>
+              <Setter TargetName='bd' Property='Background' Value='{DynamicResource T.TabHover}'/>
+              <Setter TargetName='pill' Property='Visibility' Value='Visible'/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key='SetIconButton' TargetType='{x:Type Button}' BasedOn='{StaticResource {x:Type Button}}'>
+    <Setter Property='Background' Value='Transparent'/>
+    <Setter Property='BorderBrush' Value='Transparent'/>
+    <Setter Property='Foreground' Value='{DynamicResource T.TextMuted}'/>
+  </Style>
 
 " + ScrollXaml + @"
 " + SliderXaml + @"

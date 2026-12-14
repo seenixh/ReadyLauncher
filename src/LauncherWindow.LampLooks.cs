@@ -905,7 +905,7 @@ namespace ReadyLauncher
         }
 
         /// <summary>Colors in words: "Blue, #FFA1DC".</summary>
-        static string ColorWords(IEnumerable<string> colors) { return string.Join(", ", colors); }
+        static string ColorWords(IEnumerable<string> colors) { return string.Join(", ", colors.Select(LampPalette.Shown)); }
 
         /// <summary>The same colors, in whatever order.</summary>
         static bool SameColors(ICollection<string> a, ICollection<string> b)
