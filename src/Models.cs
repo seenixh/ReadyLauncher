@@ -991,8 +991,9 @@ namespace ReadyLauncher
                 }
                 return true;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                Log.Error("Bringing the setup along from the old name (WinLauncher) failed", ex);
                 // Half a copy is worse than none: start over next time (the old folder is untouched).
                 try { if (File.Exists(xml)) File.Delete(xml); } catch (Exception) { }
                 return false;
@@ -1015,9 +1016,11 @@ namespace ReadyLauncher
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                try { File.Copy(FilePath, FilePath + ".bad", true); } catch { }
+                Log.Error("launcher.xml couldn't be read, so the launcher starts with nothing in it (the file is kept as launcher.xml.bad)", ex);
+                try { File.Copy(FilePath, FilePath + ".bad", true); }
+                catch (Exception copy) { Log.Error("launcher.xml.bad couldn't be made", copy); }
             }
             return new LauncherData();
         }
@@ -1025,7 +1028,7 @@ namespace ReadyLauncher
         public void Save()
         {
             try { WriteTo(FilePath); }
-            catch (Exception) { }
+            catch (Exception ex) { Log.Error("The icons, notes and settings couldn't be saved", ex); }
         }
 
         /// <summary>Write this data as a launcher.xml-style file (via a temp file, so a crash never leaves half a file).</summary>

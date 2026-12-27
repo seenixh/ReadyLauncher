@@ -114,7 +114,7 @@ round button at the start of the strip.
 **Settings** (gear icon or tray menu) stays in front of the launcher while it's open, and closes when
 the launcher closes (changes you haven't applied are dropped, as with Cancel). Rest the mouse on any
 setting's title, option or button for a short description of what it does (each sensor in the list says
-what it measures). Its settings are one page of eight sections that scrolls. Beside it is a list of the sections,
+what it measures). Its settings are one page of nine sections that scrolls. Beside it is a list of the sections,
 with the parts of the longer ones under them: it follows the scrolling, and a click goes to that section.
 Above the list, **Find a setting** (**Ctrl+F**) finds settings by the words on them, in their descriptions or in
 their choices, the best first. Enter or a click goes to one and lights it up for a moment, the arrow keys go through
@@ -250,6 +250,8 @@ what was found, and Esc clears the search. In a narrow window the list makes way
 - **Updates**: the version you have and *Check for updates*; a newer release, when there is one, with what's new,
   *Download and install*, *Release page* and *Skip this version*; *Check for updates automatically* and *Install
   updates by themselves*; and links to this repository, its releases and its issues (see [Updates](#updates)).
+- **Logs**: *Save logs...* saves the launcher's log as one text file, where you choose, with personal details masked
+  (see [Logs](#logs)).
 
 ### More sensors (temperatures, fans, voltages)
 
@@ -320,12 +322,28 @@ carries on in the notification area) and the PC has been left alone for a few mi
 notification area, out of sight, as it was; or when you choose **Exit** from its tray icon (it isn't started again; the next
 start is the new version). If an update doesn't go in, a message from the tray icon says so once, the launcher carries on
 as it was, and it tries again by itself a day later; the installer's log is in `%TEMP%\ReadyLauncher-update`, and what the
-updates did is noted in `updates.log` beside `launcher.xml`. Switch it off and a message from the tray icon says when
+updates did is noted in the launcher's own log (see [Logs](#logs)). Switch it off and a message from the tray icon says when
 there's something new instead, with nothing downloaded until you choose to. A version you skipped is never installed. A
 check is one request to GitHub's releases API and sends nothing about you or your PC.
 
 The installer closes a running Ready Launcher before it puts the new version in (`ReadyLauncher.exe --exit` asks a running
 copy to save everything and close); a copy older than 2.6 doesn't know that, so the installer asks you to exit it first.
+
+### Logs
+
+The launcher keeps a log, `ReadyLauncher.log` beside `launcher.xml` (`ReadyLauncher.log.old` once it passes 1 MB): errors
+and crashes with their details, warnings, and what it was doing (each start with the versions of the launcher and Windows,
+how it was closed, changes to the screens, sleep, updates and backups). A run that didn't close normally is noted at the
+next start.
+
+**Settings → Logs → Save logs...** asks where to save, and saves everything as one text file there: which copy this is
+and which parts are switched on, the newest problems, the log, and the logs of the installers its updates ran. A line
+under the button then says where it went. That's all it does.
+
+Personal details are masked as they're written, and again in the saved file: user, PC and full names, email, IP and
+hardware addresses, web addresses other than GitHub's, account IDs, coordinates and the time zone. Files and folders other
+than the launcher's own show only their drive and type (`C:\…\*.txt`). The names of your icons, your notes and your texts
+are never logged; the saved file only counts them.
 
 ## Source layout
 
@@ -339,6 +357,7 @@ copy to save everything and close); a copy older than 2.6 doesn't know that, so 
 - `src/DecorationDialog.cs`: the line / text settings dialog; `src/NotesWindow.cs`: the notepad (tabs, the
   right-click formatting menu); `src/NoteDocs.cs`: turning saved notes into formatted text and back
 - `src/Backup.cs`: export and import
+- `src/Log.cs`: the log; `src/LogPrivacy.cs`: what's masked in it; `src/LogReport.cs`, `src/SettingsWindow.Logs.cs`: Save logs
 - `src/AppCatalog.cs`, `src/AddAppsDialog.cs`, `src/LauncherWindow.Apps.cs`: finding installed apps, adding them all, auto-adding new ones
 - `src/LauncherWindow.Select.cs`: drag-to-select, moving / removing / grouping several items
 - `src/LauncherWindow.Background.cs`: "Send to background" (open behind other windows until closed)

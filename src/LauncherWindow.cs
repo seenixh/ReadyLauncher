@@ -421,7 +421,7 @@ namespace ReadyLauncher
                 b.Freeze();
                 img = b;
             }
-            catch (Exception) { img = null; }
+            catch (Exception ex) { img = null; Log.WarnOnce("A background picture couldn't be shown", ex); }
             images[path] = img;
             return img;
         }
@@ -705,11 +705,13 @@ namespace ReadyLauncher
             catch (Win32Exception ex)
             {
                 if (ex.NativeErrorCode == 1223) return; // UAC prompt canceled
+                LogNotOpened(item, asAdmin, ex);
                 MessageBox.Show(this, "Could not open \"" + item.Name + "\".\n\n" + ex.Message, Program.AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             catch (Exception ex)
             {
+                LogNotOpened(item, asAdmin, ex);
                 MessageBox.Show(this, "Could not open \"" + item.Name + "\".\n\n" + ex.Message, Program.AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -718,6 +720,13 @@ namespace ReadyLauncher
             Data.RecordLaunch(item.Path, item.Name);
             app.Save();
             if (S.HideAfterLaunch && !inBackground) HideLauncher();   // sent to the background: stays open
+        }
+
+        /// <summary>An icon that couldn't open its app, file or link: what kind of thing it is, never its name or where it is.</summary>
+        static void LogNotOpened(LauncherItem item, bool asAdmin, Exception ex)
+        {
+            string kind = item.Kind == ItemKind.Link ? "a link" : "an app or file";
+            Log.Warn("An icon couldn't open " + kind + (asAdmin ? " as administrator" : ""), ex);
         }
 
         /// <summary>Give focus back to the app that was in front, then type the key combination into it.</summary>

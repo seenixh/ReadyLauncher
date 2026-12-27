@@ -165,6 +165,7 @@ namespace ReadyLauncher
             }
             catch (Exception ex)
             {
+                Log.Warn("The notes couldn't be saved to a file", ex);
                 MessageBox.Show(notesWindow, "The notes couldn't be saved.\n\n" + ex.Message, Program.AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }

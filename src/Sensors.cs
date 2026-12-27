@@ -149,7 +149,7 @@ namespace ReadyLauncher
                                                Tuple.Create("L", (Func<List<ExternalReading>>)(() => LibreRunning() ? LibreSensors.Read(out problem) : null)) })
                 {
                     List<ExternalReading> readings;
-                    try { readings = source.Item2(); } catch (Exception) { readings = null; }
+                    try { readings = source.Item2(); } catch (Exception ex) { readings = null; Log.WarnOnce("Another app's sensors couldn't be listed", ex); }
                     if (readings == null) continue;
                     var seen = new HashSet<string>();
                     foreach (var r in readings)
@@ -308,7 +308,7 @@ namespace ReadyLauncher
                 var results = Read(wanted, host);
                 ui.BeginInvoke(new Action(() => deliver(results)));
             }
-            catch (Exception) { }
+            catch (Exception ex) { Log.WarnOnce("Reading the sensors failed", ex); }
             lock (gate) { if (running) timer.Change(interval, Timeout.Infinite); }
         }
 
@@ -388,7 +388,12 @@ namespace ReadyLauncher
                     scale = GraphScale.None;
                     v = ReadOne(s, mem, gpu, tops, nics, now, host);
                 }
-                catch (Exception) { v = "n/a"; num = double.NaN; }
+                catch (Exception ex)
+                {
+                    v = "n/a";
+                    num = double.NaN;
+                    Log.WarnOnce("A sensor couldn't be read (" + (s.Id ?? "").Split('|')[0] + ")", ex);   // (its kind only: the rest can name an adapter or a drive)
+                }
                 double factor;
                 string unit = SensorLevels.WindowsUnit(s.Id, out factor);
                 results.Add(new SensorReading { Info = s, Value = v, Number = num, Scale = scale, Unit = unit ?? "", Factor = factor });

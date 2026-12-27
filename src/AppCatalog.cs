@@ -40,7 +40,7 @@ namespace ReadyLauncher
             {
                 List<AppEntry> list;
                 try { list = Scan(wantDetails, preloadIcons); }
-                catch (Exception) { list = new List<AppEntry>(); }
+                catch (Exception ex) { Log.Error("Looking for installed apps failed", ex); list = new List<AppEntry>(); }
                 done(list);
             });
             t.SetApartmentState(ApartmentState.STA);

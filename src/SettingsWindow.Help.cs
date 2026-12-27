@@ -29,6 +29,8 @@ namespace ReadyLauncher
             { "Hardware monitoring", "Live readings (processor, memory, network, temperatures...) in a bar above the launcher." },
             { "Updates", "The version you have and a check for a newer one on GitHub; a newer one, with what's new and a button to put it in; whether updates are looked for and put in by themselves; and the project's pages." },
 
+            { "Logs", "The launcher's log of what it does and what goes wrong, saved as one text file where you choose, for looking into a problem." },
+
             // General
             { "Open launcher with", "The key combination that opens or hides the launcher from anywhere in Windows: one press hides it while it's showing, whatever you're using. Click the box, then press the keys." },
             { "Launcher size", "How big the launcher window is: a preset size, or your own width and height in pixels." },
@@ -57,6 +59,10 @@ namespace ReadyLauncher
             { "Backup", "Save everything (icons, notes, settings and pictures) to a file, load it back, or have backups saved automatically." },
             { "Back up automatically every", "Save a backup by itself every so many days (1 to 365) into the folder below. Older backups are kept." },
             { "Backup|Browse...", "Choose the folder for automatic backups. It must be on a drive of this PC." },
+
+            // Logs
+            { "Logs|Save to a file", "The log of what the launcher does and of any problems (errors, crashes, warnings), as one text file, with the versions of the launcher and Windows and which parts are switched on. Personal details are masked." },
+            { "Save logs...", "Choose where to save the logs, as one text file." },
 
             // Updates
             { "Updates|Version", "The version of " + Program.AppName + " you have." },

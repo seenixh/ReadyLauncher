@@ -184,6 +184,7 @@ namespace ReadyLauncher
             catch (Exception ex)
             {
                 problem = "HWiNFO's sensors couldn't be read (" + ex.Message + ").";
+                Log.WarnOnce("HWiNFO's sensors couldn't be read", ex);
                 return null;
             }
         }

@@ -39,6 +39,10 @@ namespace ReadyLauncher
             return TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - info.dwTime));
         }
 
+        /// <summary>Test copies only: no window from Windows when the app crashes.</summary>
+        [DllImport("kernel32.dll")]
+        public static extern uint SetErrorMode(uint mode);
+
         public const int WM_HOTKEY = 0x0312;
         public const uint MOD_NOREPEAT = 0x4000;
         public const int ASFW_ANY = -1;

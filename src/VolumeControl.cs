@@ -61,7 +61,7 @@ namespace ReadyLauncher
                 if (dev.Activate(ref iid, 23 /*CLSCTX_ALL*/, IntPtr.Zero, out o) != 0) return null;
                 return o as IAudioEndpointVolume;
             }
-            catch (Exception) { return null; }
+            catch (Exception ex) { Log.WarnOnce("The volume control couldn't reach Windows' sound", ex); return null; }
             finally { Native.Release(dev); Native.Release(en); }
         }
 
@@ -80,7 +80,7 @@ namespace ReadyLauncher
             var ep = Endpoint();
             if (ep == null) return;
             try { ep.SetMasterVolumeLevelScalar(Math.Max(0f, Math.Min(1f, level)), ref ctx); }
-            catch (Exception) { }
+            catch (Exception ex) { Log.WarnOnce("The volume couldn't be set", ex); }
             finally { Native.Release(ep); }
         }
 

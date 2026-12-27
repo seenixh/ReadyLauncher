@@ -15,7 +15,7 @@ namespace ReadyLauncher
         Key key;
 
         // The sections, in order (they were tabs once: see ShowTab).
-        public const int GeneralTab = 0, AppearanceTab = 1, LampStripTab = 2, QuickLaunchTab = 3, NotesTab = 4, AppsTab = 5, HardwareTab = 6, UpdatesTab = 7;
+        public const int GeneralTab = 0, AppearanceTab = 1, LampStripTab = 2, QuickLaunchTab = 3, NotesTab = 4, AppsTab = 5, HardwareTab = 6, UpdatesTab = 7, LogsTab = 8;
 
         /// <summary>Scrolls the page to the lamp strip's reminders.</summary>
         public void ShowReminder()
@@ -160,6 +160,7 @@ namespace ReadyLauncher
             AddCard("Apps", BuildApps(s));
             AddCard("Hardware monitoring", BuildHardware(s));
             AddCard("Updates", BuildUpdates(s));
+            AddCard("Logs", BuildLogs());
             RestoreIfThemeGone(s);
             colorsKey = LampColorsKey();   // (so OK keeps saved or random colors from the strip's menu, unless colors are changed here)
 
@@ -1444,7 +1445,7 @@ namespace ReadyLauncher
                 var look = Themes.LookForId(app.Data.Settings, id);
                 if (look != null) PutLook(look);
             }
-            catch (Exception ex) { MessageBox.Show(this, "The theme's picture couldn't be made: " + ex.Message, Program.AppName + " settings"); }
+            catch (Exception ex) { Log.Warn("A theme's picture couldn't be made", ex); MessageBox.Show(this, "The theme's picture couldn't be made: " + ex.Message, Program.AppName + " settings"); }
             finally { Mouse.OverrideCursor = old; }
         }
 
@@ -1664,6 +1665,7 @@ namespace ReadyLauncher
             }
             catch (Exception ex)
             {
+                Log.Warn("Exporting a backup failed", ex);
                 Fail("The backup couldn't be saved.\n\n" + ex.Message);
             }
         }
@@ -1681,6 +1683,7 @@ namespace ReadyLauncher
             try { b = ReadyLauncher.Backup.Read(dlg.FileName); }
             catch (Exception ex)
             {
+                Log.Warn("A file couldn't be read as a backup", ex);
                 Fail("That file couldn't be read as a launcher backup.\n\n" + (ex.InnerException ?? ex).Message);
                 return;
             }
@@ -1693,6 +1696,7 @@ namespace ReadyLauncher
             try { app.ImportBackup(b); }
             catch (Exception ex)
             {
+                Log.Error("Importing a backup failed", ex);
                 Fail("The backup couldn't be imported.\n\n" + ex.Message);
                 return;
             }

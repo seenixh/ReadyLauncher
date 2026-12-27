@@ -36,10 +36,11 @@ namespace ReadyLauncher
     /// </summary>
     internal static class Updates
     {
-        public const string ProjectUrl = "https://github.com/seenixh/ReadyLauncher";
+        public const string Account = "seenixh";   // the GitHub account it comes from
+        public const string ProjectUrl = "https://github.com/" + Account + "/ReadyLauncher";
         public const string ReleasesUrl = ProjectUrl + "/releases";
         public const string IssuesUrl = ProjectUrl + "/issues";
-        const string LatestApi = "https://api.github.com/repos/seenixh/ReadyLauncher/releases/latest";
+        const string LatestApi = "https://api.github.com/repos/" + Account + "/ReadyLauncher/releases/latest";
         const string ExeName = "ReadyLauncher";
 
         /// <summary>Test copies with READYLAUNCHER_TEST_QUICK=1: checks, downloads and quiet moments in seconds, not hours.</summary>
@@ -428,25 +429,6 @@ namespace ReadyLauncher
                 return true;
             }
             catch (Exception) { return false; }
-        }
-
-        // ---------- the updates log ----------
-
-        /// <summary>
-        /// A line in updates.log beside the settings: what the updates did by themselves (checks that failed, downloads,
-        /// installs), to look back on. Kept small.
-        /// </summary>
-        public static void Log(string message)
-        {
-            try
-            {
-                string file = Path.Combine(LauncherData.DataFolder, "updates.log");
-                var fi = new FileInfo(file);
-                if (fi.Exists && fi.Length > 64 * 1024) fi.Delete();
-                File.AppendAllText(file, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
-                                         + "  " + message + Environment.NewLine);
-            }
-            catch (Exception) { }
         }
 
         static void TryDelete(string file)

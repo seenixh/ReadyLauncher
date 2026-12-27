@@ -252,10 +252,11 @@ namespace ReadyLauncher
                 installUpdate.IsEnabled = false;
                 string error = app.ApplyUpdate(file, false);   // on success the launcher closes and the new version starts
                 if (error == null) { restarting = true; return; }
+                Log.Warn("Updates: it couldn't go in: " + error);
                 SetUpdateProblem(error);
             }
             catch (OperationCanceledException) { if (!closed) SetUpdateProblem("The download was canceled."); }
-            catch (Exception ex) { if (!closed) SetUpdateProblem(ex.Message); }
+            catch (Exception ex) { Log.Warn("Updates: the download failed", ex); if (!closed) SetUpdateProblem(ex.Message); }
             finally
             {
                 downloadingUpdate = false;

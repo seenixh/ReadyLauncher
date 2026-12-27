@@ -119,6 +119,7 @@ namespace ReadyLauncher
             }
             catch (Exception ex)
             {
+                Log.Warn("A theme's pictures couldn't be copied", ex);
                 Say("The theme's pictures couldn't be copied: " + ex.Message, "Save as theme", MessageBoxButton.OK);
                 return;
             }
@@ -167,7 +168,7 @@ namespace ReadyLauncher
                 ThemeFiles.Export(name, Themes.LookForId(s, id), dlg.FileName);
                 Say("Saved \"" + name + "\" to " + dlg.FileName + ".\n\nAnyone with Ready Launcher can add it with Import.", "Export theme", MessageBoxButton.OK);
             }
-            catch (Exception ex) { Say("The theme couldn't be exported: " + ex.Message, "Export theme", MessageBoxButton.OK); }
+            catch (Exception ex) { Log.Warn("A theme couldn't be exported", ex); Say("The theme couldn't be exported: " + ex.Message, "Export theme", MessageBoxButton.OK); }
         }
 
         void ImportTheme()
@@ -186,6 +187,7 @@ namespace ReadyLauncher
             try { u = ThemeFiles.Import(dlg.FileName, s); }
             catch (Exception ex)
             {
+                Log.Warn("A theme couldn't be added", ex);
                 Say("That theme couldn't be added: " + ex.Message, "Import theme", MessageBoxButton.OK);
                 return;
             }

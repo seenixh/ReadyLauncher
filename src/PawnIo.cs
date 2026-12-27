@@ -245,8 +245,12 @@ namespace ReadyLauncher
                 using (var p = Process.Start(psi))
                     if (p != null && !p.WaitForExit(10 * 60 * 1000)) { }
             }
-            catch (Win32Exception ex) { if (ex.NativeErrorCode == 1223) canceled = true; }   // "No" on the permission prompt
-            catch (Exception) { }
+            catch (Win32Exception ex)
+            {
+                if (ex.NativeErrorCode == 1223) canceled = true;   // "No" on the permission prompt
+                else Log.Warn("Removing PawnIO: a program couldn't be started", ex);
+            }
+            catch (Exception ex) { Log.Warn("Removing PawnIO: a program couldn't be started", ex); }
         }
     }
 }

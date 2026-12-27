@@ -43,13 +43,17 @@ namespace ReadyLauncher
                 filter = f;
                 return true;
             }
-            catch (Exception) { return false; }
+            catch (Exception ex) { Log.Warn("A canceled sign-out can't be watched for", ex); return false; }
         }
 
         static IntPtr Filter(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam)
         {
             // "May the session end?" Yes: everything is saved as it changes, so there's nothing to hold it up for.
-            if (msg == WM_QUERYENDSESSION) return new IntPtr(1);
+            if (msg == WM_QUERYENDSESSION)
+            {
+                Log.Info("Windows asks whether the session may end (a sign-out, restart or shutdown)");
+                return new IntPtr(1);
+            }
             if (msg == WM_ENDSESSION)
             {
                 // It is ending: save and close now, as Windows may stop the app at any moment once this returns.
@@ -58,8 +62,9 @@ namespace ReadyLauncher
                 {
                     var a = ending;
                     ending = null;
-                    try { a(); } catch (Exception) { }
+                    try { a(); } catch (Exception ex) { Log.Error("Closing as the session ends failed", ex); }
                 }
+                else if (wParam == IntPtr.Zero) Log.Info("The sign-out, restart or shutdown was canceled: staying open");
                 return IntPtr.Zero;
             }
             return CallWindowProc(wpfProc, hwnd, msg, wParam, lParam);

@@ -42,7 +42,7 @@ namespace ReadyLauncher
             var t = Find(s.Theme);
             if (t == null || string.IsNullOrEmpty(s.BackgroundImage) || File.Exists(s.BackgroundImage)) return;
             if (!string.Equals(Path.GetDirectoryName(s.BackgroundImage), PictureFolder, StringComparison.OrdinalIgnoreCase)) return;
-            try { s.BackgroundImage = t.MakePicture(PictureFolder); } catch (Exception) { }
+            try { s.BackgroundImage = t.MakePicture(PictureFolder); } catch (Exception ex) { Log.Warn("The theme's picture couldn't be made again", ex); }
         }
 
         public static SavedLook Copy(SavedLook a)

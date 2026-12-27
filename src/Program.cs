@@ -10,8 +10,8 @@ using WF = System.Windows.Forms;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 [assembly: System.Reflection.AssemblyTitle("Ready Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Ready Launcher")]
-[assembly: System.Reflection.AssemblyVersion("2.6.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.6.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.7.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.7.0.0")]
 
 namespace ReadyLauncher
 {
@@ -81,9 +81,22 @@ namespace ReadyLauncher
                 }
                 bool background = args.Any(a => a.Equals("--background", StringComparison.OrdinalIgnoreCase));
                 bool silently = args.Any(a => a.Equals("--silent", StringComparison.OrdinalIgnoreCase));   // updated by itself
+                Log.Start(updated ? (silently ? "after an update by itself" : "after an update") : background ? "in the notification area" : "with the launcher shown");
+                LogCrashes();
                 new LauncherApp(background, updated, silently).Run();
                 GC.KeepAlive(mutex);
             }
+        }
+
+        /// <summary>
+        /// Errors outside the windows' own code: one on another thread ends the app (Windows allows nothing else), so its
+        /// details go in the log first; one in a background task that nobody waited for is only noted.
+        /// </summary>
+        static void LogCrashes()
+        {
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+                Log.Error("Crash" + (e.IsTerminating ? " (the launcher can't go on)" : ""), e.ExceptionObject as Exception ?? new Exception("" + e.ExceptionObject));
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, e) => Log.Error("Error in a background task", e.Exception);
         }
 
         static bool OldCopyRunning()
@@ -151,9 +164,13 @@ namespace ReadyLauncher
             DispatcherUnhandledException += (s, ex) =>
             {
                 ex.Handled = true;
-                if (Program.TestMode)   // test copies: keep the details for whoever is testing
+                Log.Error("Something went wrong (the launcher carried on)", ex.Exception);
+                if (Program.TestMode)   // test copies: keep the details for whoever is testing, and show nothing
+                {
                     try { System.IO.File.AppendAllText(System.IO.Path.Combine(LauncherData.DataFolder, "crash.txt"), ex.Exception + "\r\n\r\n"); } catch (Exception) { }
-                MessageBox.Show("Something went wrong:\n\n" + ex.Exception.Message, Program.AppName, MessageBoxButton.OK, MessageBoxImage.Warning,
+                    return;
+                }
+                MessageBox.Show("Something went wrong:\n\n" + ex.Exception.Message + "\n\nThe details are in the log (Settings, Logs).", Program.AppName, MessageBoxButton.OK, MessageBoxImage.Warning,
                     MessageBoxResult.OK, MessageBoxOptions.DefaultDesktopOnly);
             };
             LauncherData.CopyFromOldName();   // first start after the rename: bring the setup along
@@ -176,8 +193,9 @@ namespace ReadyLauncher
             Launcher = new LauncherWindow(this);
             CreateTray();
             // A sign-out or restart that's canceled leaves the launcher running; one that goes ahead closes it, saved.
-            if (!SessionEndGuard.Install(this, ExitApp))
-                Dispatcher.BeginInvoke(new Action(() => SessionEndGuard.Install(this, ExitApp)), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Action ending = () => ExitApp("Windows is signing out, restarting or shutting down");
+            if (!SessionEndGuard.Install(this, ending))
+                Dispatcher.BeginInvoke(new Action(() => SessionEndGuard.Install(this, ending)), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             CreateHotkeyWindow();
             if (!Program.TestMode) RegisterStartupHotkey();
             MoveOldStartupEntry();
@@ -185,10 +203,11 @@ namespace ReadyLauncher
             if (!startHidden) Launcher.ShowLauncher();
             CleanUpAfterUpdate();
             StartAutoBackups();
+            NoteScreensAndSleep();
             bool notInstalled = InstallerFailed(justUpdated, !justUpdated || updatedSilently);
             StartUpdateChecks(notInstalled);
             if (notInstalled && justUpdated) { if (!updatedSilently) OpenSettings(SettingsWindow.UpdatesTab); }   // after a click: Settings says why
-            else if (justUpdated && updatedSilently) Updates.Log("updated to version " + Updates.CurrentText + " automatically");
+            else if (justUpdated && updatedSilently) Log.Info("Updates: updated to version " + Updates.CurrentText + " by itself");
             else if (justUpdated) Notify("Updated to version " + Updates.CurrentText + ".", () => OpenSettings(SettingsWindow.UpdatesTab));
             if (Program.TestMode && Environment.GetEnvironmentVariable("READYLAUNCHER_OPEN_SETTINGS") == "1") OpenSettings();
             if (Program.TestMode)
@@ -221,6 +240,14 @@ namespace ReadyLauncher
                         else if (action.StartsWith("settingsshot:")) SettingsPicture(action.Substring(13));
                         else if (action.StartsWith("export:")) ExportTo(action.Substring(7));
                         else if (action.StartsWith("import:")) ImportBackup(Backup.Read(action.Substring(7)));
+                        else if (action == "crash:window") throw new InvalidOperationException("A test error with C:\\Users\\Someone\\Private\\list.txt in it");
+                        else if (action == "crash:thread")
+                        {
+                            Native.SetErrorMode(0x8003);   // (no window from Windows about it)
+                            var t = new Thread(() => { throw new InvalidOperationException("A test crash"); });
+                            t.Start();
+                        }
+                        else if (action.StartsWith("savelogs:")) LogReport.Save(action.Substring(9), Data);
                         else if (action.StartsWith("exitbyuser:"))
                         {
                             // Exit from the tray menu, so many seconds from now (an update that's waiting goes in as it closes).
@@ -277,6 +304,7 @@ namespace ReadyLauncher
             var s = Data.Settings;
             uint vk = (uint)KeyInterop.VirtualKeyFromKey(s.HotkeyKey);
             bool ok = Native.RegisterHotKey(hotkeyWindow.Handle, HotkeyId, (uint)s.HotkeyModifiers | Native.MOD_NOREPEAT, vk);
+            if (!ok) Log.Warn("The shortcut " + AppSettings.HotkeyText(s.HotkeyModifiers, s.HotkeyKey) + " is already used by another app");
             if (!ok && showError)
                 tray.ShowBalloonTip(6000, Program.AppName,
                     "The shortcut " + AppSettings.HotkeyText(s.HotkeyModifiers, s.HotkeyKey) + " is already used by another app. Choose a different one in Settings.",
@@ -307,6 +335,7 @@ namespace ReadyLauncher
                 if (!RegisterHotkey(false)) continue;
                 Save();
                 Launcher.ApplySettings();
+                Log.Info("The launcher opens with " + AppSettings.HotkeyText(f.Item1, f.Item2) + " instead");
                 tray.ShowBalloonTip(8000, Program.AppName,
                     AppSettings.HotkeyText(wantedMods, wantedKey) + " is used by another app, so the launcher opens with "
                     + AppSettings.HotkeyText(f.Item1, f.Item2) + ". You can change this in Settings.", WF.ToolTipIcon.Info);
@@ -330,7 +359,7 @@ namespace ReadyLauncher
                     // Shown by a second start; closed by "--exit" (the installer, before it puts in a new version).
                     if (WaitHandle.WaitAny(new WaitHandle[] { showEvent, exitEvent }) == 1)
                     {
-                        Dispatcher.BeginInvoke(new Action(ExitApp));
+                        Dispatcher.BeginInvoke(new Action(() => ExitApp("asked to by the installer or --exit")));
                         return;
                     }
                     Dispatcher.BeginInvoke(new Action(() => Launcher.ShowLauncher()));
@@ -338,6 +367,31 @@ namespace ReadyLauncher
             });
             t.IsBackground = true;
             t.Start();
+        }
+
+        // ---------- the log ----------
+
+        /// <summary>Notes in the log when the screens change and when the PC sleeps or wakes: windows out of place often start there.</summary>
+        void NoteScreensAndSleep()
+        {
+            try
+            {
+                Log.Info("Screens: " + LogReport.ScreensText);
+                string last = LogReport.ScreensText;
+                SystemEvents.DisplaySettingsChanged += delegate
+                {
+                    string now = LogReport.ScreensText;
+                    if (now == last) return;   // (Windows often says so several times over)
+                    last = now;
+                    Log.Info("Screens changed: " + now);
+                };
+                SystemEvents.PowerModeChanged += (s, e) =>
+                {
+                    if (e.Mode == PowerModes.Suspend) Log.Info("The PC goes to sleep");
+                    else if (e.Mode == PowerModes.Resume) Log.Info("The PC woke up");
+                };
+            }
+            catch (Exception ex) { Log.Warn("Changes to the screens can't be noted", ex); }
         }
 
         // ---------- tray ----------
@@ -393,6 +447,11 @@ namespace ReadyLauncher
                 else if (tab == "reminder" || tab == "remindertest" || tab == "lampsize" || tab == "lampcolors" || tab == "numbers") { w.ShowTab(SettingsWindow.LampStripTab); w.ShowReminder(); }
                 else if (tab.StartsWith("find=") || tab.StartsWith("line=")) { }
                 else if (tab == "narrow") w.Width = 730;
+                else if (tab == "logs")   // the Logs section, its logs saved to a file in the test copy's folder
+                {
+                    w.ShowTab(SettingsWindow.LogsTab);
+                    w.SaveLogsTo(System.IO.Path.Combine(LauncherData.DataFolder, "saved logs.txt"));
+                }
                 else w.ShowTab(int.Parse(tab));
                 w.Show();
                 string went = null;
@@ -675,14 +734,14 @@ namespace ReadyLauncher
             if (Updates.Current >= wanted)
             {
                 Save();
-                Updates.Log("update " + text + " installed");
+                Log.Info("Updates: " + text + " installed");
                 return false;
             }
             bool toldBefore = s.UpdateFailed == text;
             s.UpdateFailed = text;
             s.UpdateFailedAt = DateTime.Now;
             Save();
-            Updates.Log("update " + text + " didn't go in; the installer's log is in " + Updates.Folder);
+            Log.Warn("Updates: " + text + " didn't go in");
             if (tell && !toldBefore)
                 Notify(Program.AppName + " " + text + " couldn't be installed, so you still have " + Updates.CurrentText
                        + ". It tries again tomorrow. Click to install it now.", () => OpenSettings(SettingsWindow.UpdatesTab));
@@ -737,6 +796,7 @@ namespace ReadyLauncher
                 Save();
                 if (u.Version > Updates.Current)
                 {
+                    if (AvailableUpdate == null || AvailableUpdate.Version != u.Version) Log.Info("Updates: version " + u.VersionText + " is available");
                     AvailableUpdate = u;
                     RaiseUpdateFound();
                     if (quiet && u.VersionText != s.SkipVersion && !RecentlyFailed(u))   // one that didn't go in was said already
@@ -750,8 +810,8 @@ namespace ReadyLauncher
             }
             catch (Exception ex)
             {
+                Log.Warn("Updates: checking for a newer version failed", ex);
                 if (!quiet) throw;
-                Updates.Log("update check: " + ex.Message);
                 return null;
             }
         }
@@ -780,7 +840,7 @@ namespace ReadyLauncher
                     try { System.IO.File.Delete(waitingFile); } catch (Exception) { }   // an older one still waiting
                 waitingFile = file;
                 waitingVersion = u.Version;
-                Updates.Log("update " + u.VersionText + " downloaded; it goes in at a quiet moment");
+                Log.Info("Updates: " + u.VersionText + " downloaded; it goes in at a quiet moment");
                 RaiseUpdateFound();
                 if (quietTimer == null)
                 {
@@ -791,7 +851,7 @@ namespace ReadyLauncher
             }
             catch (Exception ex)
             {
-                Updates.Log("automatic update download: " + ex.Message);   // tried again at the next check
+                Log.Warn("Updates: the download failed (tried again at the next check)", ex);
             }
             finally { downloadingQuietly = false; }
         }
@@ -820,7 +880,7 @@ namespace ReadyLauncher
             if (error == null) return;
             // It can't go in by itself (the installer can't be started, the folder can't be written to): it's offered
             // the usual way, and tried by itself again a day later.
-            Updates.Log("automatic update: " + error);
+            Log.Warn("Updates: it couldn't go in by itself: " + error);
             NotInstalled(waitingVersion);
             try { System.IO.File.Delete(file); } catch (Exception) { }
             RaiseUpdateFound();
@@ -863,6 +923,7 @@ namespace ReadyLauncher
                 }
                 catch (Exception ex)
                 {
+                    Log.Error("Updates: the new version couldn't be started, so the old one was put back", ex);
                     Updates.Restore();
                     return "The new version couldn't be started (" + ex.Message + "), so nothing was changed.";
                 }
@@ -872,7 +933,7 @@ namespace ReadyLauncher
                 try { System.IO.File.Delete(waitingFile); } catch (Exception) { }   // one waiting for a quiet moment isn't needed now
                 waitingFile = null;
             }
-            ExitApp();
+            ExitApp("for an update");
             return null;
         }
 
@@ -888,13 +949,13 @@ namespace ReadyLauncher
             try { s.UpdateInstallerPid = Updates.RunInstaller(setup, mode); }
             catch (Exception ex)
             {
-                Updates.Log("starting the installer: " + ex.Message);
+                Log.Error("Updates: the installer couldn't be started", ex);
                 s.UpdateInstalling = "";
                 s.UpdateInstallerPid = 0;
                 return "The installer couldn't be started (" + ex.Message + ").";
             }
             finally { Save(); }
-            Updates.Log("installer for " + s.UpdateInstalling + " started (" + mode + ")");
+            Log.Info("Updates: installer for " + s.UpdateInstalling + " started (" + mode + ")");
             return null;
         }
 
@@ -910,10 +971,10 @@ namespace ReadyLauncher
             waitingFile = null;
             if (quietTimer != null) quietTimer.Stop();
             string error = Updates.IsInstaller(file) ? StartInstaller(file, "exit") : Updates.Install(file);
-            if (error == null) Updates.Log("update " + Updates.Text(waitingVersion) + " goes in as the launcher closes");
+            if (error == null) Log.Info("Updates: " + Updates.Text(waitingVersion) + " goes in as the launcher closes");
             else
             {
-                Updates.Log("update on exit: " + error);
+                Log.Warn("Updates: it couldn't go in on exit: " + error);
                 NotInstalled(waitingVersion);
             }
         }
@@ -976,11 +1037,13 @@ namespace ReadyLauncher
                 ExportTo(file);
                 s.LastAutoBackup = when;
                 Save();
+                Log.Info(now ? "Backup saved (Back up now)" : "Automatic backup saved");
                 return file;
             }
             catch (Exception ex)
             {
                 problem = ex.Message;
+                Log.Warn("The backup couldn't be saved", ex);
                 // Say so (at most twice a day), e.g. when the backup drive isn't plugged in.
                 if (!now && DateTime.Now - lastBackupWarning > TimeSpan.FromHours(12))
                 {
@@ -997,7 +1060,7 @@ namespace ReadyLauncher
             Launcher.PrepareForDataSwap();
             Save();
             try { Data.WriteTo(System.IO.Path.Combine(LauncherData.DataFolder, BeforeImportFile)); }
-            catch (Exception) { }
+            catch (Exception ex) { Log.Warn("The setup from before the import couldn't be kept", ex); }
             Backup.RestorePictures(b);
             var d = b.Data;
             // Keep this PC's window position: the backup may come from a different screen layout.
@@ -1011,6 +1074,7 @@ namespace ReadyLauncher
             d.Settings.UpdateFailedAt = Data.Settings.UpdateFailedAt;
             Data = d;
             Save();
+            Log.Info("A backup was imported");
             if (!Program.TestMode) RegisterHotkey(true);
             Launcher.ApplyWindowSize();
             Launcher.ApplySettings();
@@ -1035,7 +1099,7 @@ namespace ReadyLauncher
                     else k.DeleteValue(RunValue, false);
                 }
             }
-            catch (Exception) { }
+            catch (Exception ex) { Log.Warn("Starting with Windows couldn't be switched " + (on ? "on" : "off"), ex); }
         }
 
         /// <summary>
@@ -1060,11 +1124,17 @@ namespace ReadyLauncher
         public void ExitByUser()
         {
             InstallOnExit();
-            ExitApp();
+            ExitApp("Exit was chosen from the tray icon");
         }
 
-        /// <summary>Close the launcher, saving everything first.</summary>
-        public void ExitApp()
+        protected override void OnExit(ExitEventArgs e)
+        {
+            if (!exiting) Log.Closed("Windows is ending the session");   // (WPF closed the app on its own: see SessionEndGuard)
+            base.OnExit(e);
+        }
+
+        /// <summary>Close the launcher, saving everything first. <paramref name="why"/> goes in the log.</summary>
+        public void ExitApp(string why)
         {
             if (exiting) return;
             exiting = true;
@@ -1076,6 +1146,7 @@ namespace ReadyLauncher
             tray.Visible = false;
             tray.Dispose();
             Launcher.AllowClose = true;
+            Log.Closed(why);
             Shutdown();
         }
     }

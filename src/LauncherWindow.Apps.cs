@@ -214,7 +214,7 @@ namespace ReadyLauncher
                         w.EnableRaisingEvents = true;
                         list.Add(w);
                     }
-                    catch (Exception) { }
+                    catch (Exception ex) { Log.Warn("New apps in the Start menu can't be watched for", ex); }
                 }
                 startMenuWatchers = list.ToArray();
             }
@@ -267,6 +267,7 @@ namespace ReadyLauncher
         void AddNewlyInstalled(List<AppEntry> apps)
         {
             var items = apps.Select(e => new LauncherItem { Kind = ItemKind.App, Name = e.Name, Path = e.LaunchPath }).ToList();
+            Log.Info("Newly installed apps added: " + apps.Count);
             if (S.AutoAddToFolder)
             {
                 var folder = Data.Items.FirstOrDefault(f => f.IsFolder && string.Equals(f.Name, NewAppsFolder, StringComparison.OrdinalIgnoreCase));
